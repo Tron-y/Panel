@@ -68,6 +68,41 @@ public class KbQuizStore {
                 .getResultList();
     }
 
+    /**
+     * 最近一个还没做完的会话：刷新页面后靠它续上进度。
+     *
+     * <p>按 {@code startedAt} 倒序取第一条 RUNNING——不用「该库所有会话的 max(id)」，
+     * 因为用户可能先开了一组没做完，又去看了另一组历史，max(id) 会把他带到已经结束的那组。</p>
+     */
+    @Transactional(readOnly = true)
+    public KbQuizSession findLatestRunning(Long userId, Long kbId) {
+        List<KbQuizSession> found = em.createQuery("select s from KbQuizSession s where s.userId = :userId " +
+                        "and s.kbId = :kbId and s.status = 'RUNNING' order by s.startedAt desc",
+                        KbQuizSession.class)
+                .setParameter("userId", userId)
+                .setParameter("kbId", kbId)
+                .setMaxResults(1)
+                .getResultList();
+        return found.isEmpty() ? null : found.get(0);
+    }
+
+    /**
+     * 删库时清台账。
+     *
+     * <p>删库只删文档/切片/挂载是不够的：{@code kb_quiz_attempt} 还留着「用户做过 50 道题」的记录，
+     * 只是这些题的 {@code question_id} 已经不存在；{@code kb_skill_state} 还挂着已删目录节点。
+     * 前者是隐私与脏数据，后者会让「能力值」表里长期有算不出来的账。</p>
+     */
+    @Transactional
+    public void deleteByKb(Long kbId) {
+        em.createQuery("delete from KbQuizAttempt a where a.kbId = :kbId")
+                .setParameter("kbId", kbId)
+                .executeUpdate();
+        em.createQuery("delete from KbQuizSession s where s.kbId = :kbId")
+                .setParameter("kbId", kbId)
+                .executeUpdate();
+    }
+
     @Transactional(readOnly = true)
     public List<KbQuizSession> recentSessions(Long userId, Long kbId, int limit) {
         return em.createQuery("select s from KbQuizSession s where s.userId = :userId and s.kbId = :kbId " +

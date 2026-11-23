@@ -45,4 +45,39 @@ public class KbAccessGuard {
                     "这个知识库仅内部可见：" + (base == null ? "" : base.name()));
         }
     }
+
+    /**
+     * 写闸门：改、删知识库之前必须过这一道。
+     *
+     * <p>原来 {@code update} / {@code delete} 只做 {@code findById}，任何拿着
+     * {@code knowledge:write} 的人都能改任意知识库——包括删掉别人的库，
+     * 而删除会级联清文档、切片、MinIO 对象和 ES/Milvus 数据，不可逆。</p>
+     *
+     * <p>规则：平台管理员放行；内置库只有平台管理员能动；其余必须是自己建的
+     * （{@code owner_user_id} 等于自己）。归属为空的是平台运营建的历史库，
+     * 归平台维护，租户侧一律改不动——这样存量数据不需要迁移。</p>
+     *
+     * <p>越权抛 {@code RESOURCE_NOT_FOUND} 而不是 {@code FORBIDDEN}：
+     * 和简历侧保持一致，不把"这个 id 真实存在"告诉对方。</p>
+     */
+    public void ensureWritable(KnowledgeBase base) {
+        if (base == null) {
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+        CurrentActor actor = actors.current().orElse(null);
+        if (actor == null) {
+            throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+        }
+        if (actor.isPlatformAdmin()) {
+            return;
+        }
+        if (base.isBuiltin()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "内置知识库只能由平台管理员修改");
+        }
+        Long owner = base.ownerUserId();
+        if (owner != null && owner.equals(actor.userId())) {
+            return;
+        }
+        throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
+    }
 }

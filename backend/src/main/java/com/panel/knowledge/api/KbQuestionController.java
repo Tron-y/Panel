@@ -38,10 +38,20 @@ public class KbQuestionController {
 
     @GetMapping("/{kbId}/questions")
     public ApiResponse<KbQuestionPage> list(@PathVariable Long kbId,
+                                            @RequestParam(required = false) String keyword,
+                                            @RequestParam(required = false) String difficulty,
+                                            @RequestParam(required = false) String company,
                                             @RequestParam(defaultValue = "50") int limit,
                                             @RequestParam(defaultValue = "0") int offset) {
         require("knowledge:read");
-        return ApiResponse.success(questions.list(kbId, limit, offset));
+        return ApiResponse.success(questions.list(kbId, keyword, difficulty, company, limit, offset));
+    }
+
+    /** 公司筛选的候选值（全库 distinct），前端下拉用。 */
+    @GetMapping("/{kbId}/questions/companies")
+    public ApiResponse<List<String>> companies(@PathVariable Long kbId) {
+        require("knowledge:read");
+        return ApiResponse.success(questions.companies(kbId));
     }
 
     @GetMapping("/questions/{questionId}")

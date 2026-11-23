@@ -24,11 +24,19 @@ import {
   type KbQuizStatsView,
   type KbQuizWrongItemView,
   type KbSkillsView,
-  type QuizResult
+  type QuizResult,
+  type QuizScope
 } from '@/api/quiz'
 import { renderChatMarkdown } from '@/utils/chatMarkdown'
 
 const SIZES = [5, 10, 20]
+
+const RESULT_LABEL: Record<string, string> = {
+  CORRECT: '答对',
+  WRONG: '答错',
+  UNSURE: '不确定',
+  SKIPPED: '跳过'
+}
 
 const DIFFICULTY: Record<string, { label: string; className: string }> = {
   EASY: { label: '简单', className: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
@@ -46,12 +54,21 @@ function percent(value: number) {
   return `${Math.round(value * 1000) / 10}%`
 }
 
+/** 侧栏「最近练习」的时间：只到分钟，省掉年份和秒。 */
+function formatWhen(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  const pad = (input: number) => String(input).padStart(2, '0')
+  return `${date.getMonth() + 1}/${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 export default function KbQuizPage() {
   // 从库详情页进来时（/kb/:id/quiz）直接练这个库，不用再选一次
   const routeKbId = Number(useParams().id)
   const [bases, setBases] = useState<KnowledgeBaseView[]>([])
   const [kbId, setKbId] = useState<number | null>(Number.isFinite(routeKbId) && routeKbId > 0 ? routeKbId : null)
   const [size, setSize] = useState(5)
+  const [scope, setScope] = useState<QuizScope>('RANDOM')
   const [session, setSession] = useState<KbQuizSessionView | null>(null)
   const [current, setCurrent] = useState(0)
   const [reveals, setReveals] = useState<Record<number, KbQuizRevealView>>({})
@@ -120,18 +137,43 @@ export default function KbQuizPage() {
     setGrades({})
     setCurrent(0)
     void refreshInsights(kbId)
+    // 刷新页面 / 切库 / 从别的页面回来：把上次没做完的那一组接回来，
+    // 而不是让人从零开始——会话本来就是为了「五题一组」这个节奏存在的。
+    let cancelled = false
+    quizApi
+      .latest(kbId)
+      .then(view => {
+        if (cancelled || !view) return
+        setSession(view)
+        const firstUnanswered = view.items.findIndex(entry => !entry.answered)
+        setCurrent(firstUnanswered >= 0 ? firstUnanswered : 0)
+        setNotice(`已接上上次没做完的一组（答了 ${view.answeredCount}/${view.questionCount}）`)
+      })
+      .catch(() => {
+        // 续不上就当没有进度，别把「没有历史」渲染成错误
+      })
+    return () => {
+      cancelled = true
+    }
   }, [kbId, refreshInsights])
 
-  const start = async () => {
+  /** 开一组题：scope 决定整库随机还是只练错题，抽完记住它，「再抽一组」沿用。 */
+  const start = async (nextScope: QuizScope = scope) => {
     if (kbId == null) return
     setBusy(true)
     setError(null)
+    setNotice(null)
     try {
-      const next = await quizApi.start(kbId, size)
+      const next = await quizApi.start(kbId, size, nextScope)
+      setScope(nextScope)
       setSession(next)
       setReveals({})
       setGrades({})
       setCurrent(0)
+      if (nextScope === 'WRONG') {
+        setNotice(`从错题本抽了 ${next.items.length} 道`)
+      }
+      void refreshInsights(kbId)
     } catch (err) {
       setError(err instanceof Error ? err.message : '抽题失败')
     } finally {
@@ -160,17 +202,13 @@ export default function KbQuizPage() {
     try {
       const view = await quizApi.grade(item.attemptId, result)
       setGrades(prev => ({ ...prev, [item.attemptId]: view }))
-      setSession(prev =>
-        prev
-          ? {
-              ...prev,
-              answeredCount: view.answeredCount,
-              status: view.finished ? 'FINISHED' : prev.status,
-              correctCount: (prev.correctCount ?? 0) + (result === 'CORRECT' ? 1 : 0),
-              wrongCount: (prev.wrongCount ?? 0) + (result === 'CORRECT' ? 0 : 1)
-            }
-          : prev
-      )
+      // 计数不在本地累加：跳过不算错、同一题重复自评要重算，只有后端知道唯一真值
+      const fresh = session ? await quizApi.session(session.sessionId).catch(() => null) : null
+      if (fresh) {
+        setSession(fresh)
+      } else if (view.finished) {
+        setSession(prev => (prev ? { ...prev, status: 'FINISHED' } : prev))
+      }
       void refreshInsights(kbId)
     } catch (err) {
       setError(err instanceof Error ? err.message : '提交自评失败')
@@ -279,13 +317,15 @@ export default function KbQuizPage() {
           </div>
           <button
             type="button"
-            onClick={start}
+            onClick={() => start()}
             disabled={busy || kbId == null || emptyBank}
             title={emptyBank ? '题库里还没有题目，先上传题库文档' : undefined}
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-4 py-2 text-[13px] font-medium text-white disabled:opacity-50"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            {session ? '再抽一组' : '开始刷题'}
+            {session
+              ? scope === 'WRONG' ? '再抽一组错题' : '再抽一组'
+              : scope === 'WRONG' ? '只练错题' : '开始刷题'}
           </button>
         </div>
       </header>
@@ -334,7 +374,7 @@ export default function KbQuizPage() {
         )}
       </section>
 
-      {coverage && coverage.totalQuestions > 0 && coverage.coverageRatio < 0.85 && (
+      {coverage && coverage.totalQuestions > 0 && coverage.coverageRatio < 0.95 && (
         <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-100 bg-amber-50/70 px-4 py-3 text-[13px] text-amber-800">
           <TriangleAlert className="h-4 w-4" />
           <span>
@@ -493,6 +533,7 @@ export default function KbQuizPage() {
               grades={grades}
               reveals={reveals}
               onRestart={start}
+        scope={scope}
               busy={busy}
             />
           ) : item ? (
@@ -524,15 +565,32 @@ export default function KbQuizPage() {
               <p className="mt-5 whitespace-pre-wrap text-[15px] leading-7 text-slate-900">{item.stem}</p>
 
               {!reveal ? (
-                <button
-                  type="button"
-                  onClick={revealAnswer}
-                  disabled={busy}
-                  className="mt-6 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  <CircleHelp className="h-4 w-4" />
-                  我答完了，看答案
-                </button>
+                <div className="mt-6 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={revealAnswer}
+                    disabled={busy}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <CircleHelp className="h-4 w-4" />
+                    {item.answered ? '展开答案' : '我答完了，看答案'}
+                  </button>
+                  {item.answered ? (
+                    // 恢复历史会话时这一组没有本地 reveal/grade，用 record 里的结果告诉用户"已经答过了"
+                    <span className="text-[12px] text-slate-500">
+                      上次作答：{RESULT_LABEL[item.result ?? ''] ?? '—'}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => submitGrade('SKIPPED')}
+                      disabled={busy}
+                      className="text-[12.5px] text-slate-400 underline-offset-2 hover:text-slate-600 hover:underline disabled:opacity-50"
+                    >
+                      这题跳过
+                    </button>
+                  )}
+                </div>
               ) : (
                 <div className="mt-6">
                   <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
@@ -685,15 +743,36 @@ export default function KbQuizPage() {
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-[13px] font-semibold text-slate-800">错题本</h2>
-              <span className="text-[11px] text-slate-400">{wrongBook.length} 题</span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-slate-400">{wrongBook.length} 题</span>
+                <button
+                  type="button"
+                  onClick={() => start('WRONG')}
+                  disabled={busy || wrongBook.length === 0}
+                  title={
+                    wrongBook.length === 0
+                      ? '错题本是空的：先随机做几道，答错或标「不确定」的题会进这里'
+                      : '只从错题本里抽一组，答对几次就会从错题本里淡出'
+                  }
+                  className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-40"
+                >
+                  只练错题
+                </button>
+              </div>
             </div>
             {wrongBook.length > 0 ? (
               <ul className="mt-3 max-h-[420px] space-y-2 overflow-y-auto pr-1">
                 {wrongBook.map(entry => (
                   <li key={entry.questionId} className="rounded-lg border border-slate-100 bg-slate-50/60 p-2.5">
-                    <p className="line-clamp-2 text-[12.5px] leading-5 text-slate-700">{entry.stem}</p>
+                    <Link
+                      to={`/kb/questions?kbId=${kbId}&questionId=${entry.questionId}`}
+                      className="line-clamp-2 text-[12.5px] leading-5 text-slate-700 transition-colors hover:text-primary-700 hover:underline"
+                      title="打开这道题看答案"
+                    >
+                      {entry.stem}
+                    </Link>
                     <div className="mt-1.5 flex items-center justify-between gap-2">
                       {entry.categoryId ? (
                         <Link
@@ -715,6 +794,31 @@ export default function KbQuizPage() {
               <p className="mt-3 text-xs text-slate-400">暂无错题。</p>
             )}
           </div>
+
+          {stats && stats.recentSessions.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[13px] font-semibold text-slate-800">最近练习</h2>
+                <span className="text-[11px] text-slate-400">近 {stats.recentSessions.length} 组</span>
+              </div>
+              <ul className="mt-3 space-y-1.5">
+                {stats.recentSessions.map(entry => (
+                  <li key={entry.sessionId} className="flex items-center justify-between gap-2 text-[11.5px]">
+                    <span className="text-slate-500">{formatWhen(entry.startedAt)}</span>
+                    <span
+                      className={
+                        entry.status === 'FINISHED' ? 'tabular-nums text-slate-500' : 'text-primary-600'
+                      }
+                    >
+                      {entry.status === 'FINISHED'
+                        ? `对 ${entry.correctCount} · 错 ${entry.wrongCount}`
+                        : `进行中 ${entry.answeredCount}/${entry.questionCount}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {activeBase && (
             <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-[11.5px] text-slate-400">
@@ -786,7 +890,15 @@ function PointCard({
                 key={`${entry.categoryId}-${entry.relation}`}
                 to={kbId == null ? '#' : `/kb/${kbId}/catalog?node=${entry.categoryId}`}
                 className="rounded bg-white px-2 py-0.5 text-[11.5px] text-slate-600 hover:text-primary-700"
-                title={entry.relation === 'PREREQUISITE' ? '前置' : entry.relation === 'CONTRAST' ? '对比' : '相关'}
+                title={
+                  entry.relation === 'PREREQUISITE'
+                    ? '前置'
+                    : entry.relation === 'CONTRAST'
+                      ? '对比'
+                      : entry.relation === 'SIBLING'
+                        ? '同一父节点下的相邻知识点'
+                        : '相关'
+                }
               >
                 {entry.name}
               </Link>
@@ -803,12 +915,14 @@ function SummaryPanel({
   grades,
   reveals,
   onRestart,
+  scope,
   busy
 }: {
   session: KbQuizSessionView
   grades: Record<number, KbQuizGradeView>
   reveals: Record<number, KbQuizRevealView>
   onRestart: () => void
+  scope: QuizScope
   busy: boolean
 }) {
   const summary = useMemo(() => {
@@ -827,12 +941,12 @@ function SummaryPanel({
         <h2 className="text-[15px] font-semibold text-slate-900">这组做完了</h2>
         <button
           type="button"
-          onClick={onRestart}
+          onClick={() => onRestart()}
           disabled={busy}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-[12.5px] text-slate-600 hover:bg-slate-50 disabled:opacity-50"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          再抽一组
+          {scope === 'WRONG' ? '再抽一组错题' : '再抽一组'}
         </button>
       </div>
       <div className="mt-4 grid grid-cols-3 gap-3">

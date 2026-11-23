@@ -67,6 +67,19 @@ public class KnowledgeBase extends BaseEntity {
     @Column(name = "created_by")
     private Long createdBy;
 
+    /**
+     * 归属人：决定谁能改这个库。
+     *
+     * <p>和 {@code createdBy} 分开是有意的——{@code createdBy} 是"谁按的创建键"，
+     * 归属决定"谁能改"。平台运营建的库（题库、技术文档）归属为空，只有平台管理员能维护；
+     * 租户自己建的库归属到那个人，别人改不动。</p>
+     *
+     * <p>这一列在 V11 迁移里就加到了表上，但实体一直没映射它，于是永远是 NULL——
+     * 结果是任何人都能改任何知识库。补上映射是这次修复的前提。</p>
+     */
+    @Column(name = "owner_user_id")
+    private Long ownerUserId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -78,7 +91,8 @@ public class KnowledgeBase extends BaseEntity {
 
     private KnowledgeBase(String code, String name, String description, KbKind kind, KbVisibility visibility,
                           KbChunkStrategy chunkStrategy, int chunkSize, int chunkOverlap, int topK,
-                          boolean rerankEnabled, BigDecimal scoreThreshold, boolean builtin, Long createdBy) {
+                          boolean rerankEnabled, BigDecimal scoreThreshold, boolean builtin, Long createdBy,
+                          Long ownerUserId) {
         this.code = normalizeCode(code);
         this.name = normalizeName(name);
         this.description = normalizeDescription(description);
@@ -92,6 +106,7 @@ public class KnowledgeBase extends BaseEntity {
         this.scoreThreshold = requireThreshold(scoreThreshold);
         this.builtin = builtin;
         this.createdBy = createdBy;
+        this.ownerUserId = ownerUserId;
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
@@ -100,7 +115,8 @@ public class KnowledgeBase extends BaseEntity {
     public static KnowledgeBase create(String code, String name, String description, KbKind kind,
                                        KbVisibility visibility, KbChunkStrategy chunkStrategy,
                                        Integer chunkSize, Integer chunkOverlap, Integer topK,
-                                       Boolean rerankEnabled, BigDecimal scoreThreshold, Long createdBy) {
+                                       Boolean rerankEnabled, BigDecimal scoreThreshold, Long createdBy,
+                                       Long ownerUserId) {
         KbKind actualKind = requireKind(kind);
         return new KnowledgeBase(code, name, description, actualKind, visibility,
                 chunkStrategy == null ? KbChunkStrategy.defaultFor(actualKind) : chunkStrategy,
@@ -109,15 +125,15 @@ public class KnowledgeBase extends BaseEntity {
                 topK == null ? 8 : topK,
                 rerankEnabled == null || rerankEnabled,
                 scoreThreshold == null ? new BigDecimal("0.200") : scoreThreshold,
-                false, createdBy);
+                false, createdBy, ownerUserId);
     }
 
-    /** 启动种子用：内置库不可删除，createdBy 为空。 */
+    /** 启动种子用：内置库不可删除，createdBy 与归属都为空（平台资产）。 */
     public static KnowledgeBase builtin(String code, String name, String description, KbKind kind,
                                         KbVisibility visibility, KbChunkStrategy chunkStrategy,
                                         int chunkSize, int chunkOverlap, int topK, String threshold) {
         return new KnowledgeBase(code, name, description, kind, visibility, chunkStrategy,
-                chunkSize, chunkOverlap, topK, true, new BigDecimal(threshold), true, null);
+                chunkSize, chunkOverlap, topK, true, new BigDecimal(threshold), true, null, null);
     }
 
     public void rename(String name, String description) {
@@ -253,6 +269,9 @@ public class KnowledgeBase extends BaseEntity {
     public BigDecimal scoreThreshold() { return scoreThreshold; }
     public boolean isBuiltin() { return builtin; }
     public Long createdBy() { return createdBy; }
+
+    /** 归属人；为空表示平台资产，只有平台管理员能改。 */
+    public Long ownerUserId() { return ownerUserId; }
     public Instant createdAt() { return createdAt; }
     public Instant updatedAt() { return updatedAt; }
 }

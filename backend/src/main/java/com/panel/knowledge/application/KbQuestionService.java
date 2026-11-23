@@ -14,6 +14,9 @@ import java.util.List;
  *
  * <p>列表**不带答案**（刷题链路靠 {@code KbQuizService} 的 reveal 下发，浏览列表也不该提前看到）；
  * 答案只在单题详情里返回。</p>
+ *
+ * <p>关键词 / 难度 / 公司三档筛选都在库里完成：题库可以是上千题，前端拿一页回来再本地过滤，
+ * 等于把「搜不到」做成了功能。</p>
  */
 @Service
 public class KbQuestionService {
@@ -25,11 +28,17 @@ public class KbQuestionService {
         this.store = store;
     }
 
-    public KbQuestionPage list(Long kbId, int limit, int offset) {
-        List<KbQuestionView> items = store.findByKb(kbId, limit, offset).stream()
+    public KbQuestionPage list(Long kbId, String keyword, String difficulty, String company,
+                               int limit, int offset) {
+        List<KbQuestionView> items = store.search(kbId, keyword, difficulty, company, limit, offset).stream()
                 .map(question -> toView(question, false))
                 .toList();
-        return new KbQuestionPage(items, store.countByKb(kbId));
+        return new KbQuestionPage(items, store.countSearch(kbId, keyword, difficulty, company));
+    }
+
+    /** 公司下拉的候选：这个库里真实出现过的公司，不是从某一页凑出来的。 */
+    public List<String> companies(Long kbId) {
+        return store.findCompanies(kbId);
     }
 
     public KbQuestionView detail(Long questionId) {

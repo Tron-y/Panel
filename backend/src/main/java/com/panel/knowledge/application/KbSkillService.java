@@ -46,6 +46,11 @@ public class KbSkillService {
         if (userId == null || kbId == null || categoryId == null || result == null) {
             return; // 没挂知识点的题进不了能力值：没有归属就没有"哪个知识点弱"这一说
         }
+        // 跳过不是观测：它只说明"这题没答"，既不算对也不算错。早先 SKIPPED 落到
+        // KbSkillModel.observationOf 的 default 分支被当成半对（0.5），跳过的题越多能力值越往下掉。
+        if ("SKIPPED".equalsIgnoreCase(result.trim())) {
+            return;
+        }
         KbSkillState state = store.find(userId, kbId, categoryId);
         Instant now = Instant.now();
         if (state == null) {

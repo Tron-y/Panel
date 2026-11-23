@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { BookOpen, Building2, CalendarDays, FileText, Loader2, Search, Tag, X } from 'lucide-react'
 import { kbApi, type KnowledgeBaseView } from '@/api/kb'
 import KbTabs from '@/components/KbTabs'
@@ -16,20 +17,31 @@ const DIFFICULTIES: { value: KbQuestionDifficulty; label: string; className: str
   { value: 'HARD', label: '困难', className: 'bg-rose-50 text-rose-600 border-rose-100' }
 ]
 
+/** 一页 100 条：652 道题也只需要 7 次「加载更多」，不必做页码器。 */
+const PAGE_SIZE = 100
+
 function difficultyMeta(value: KbQuestionDifficulty | null) {
   return DIFFICULTIES.find(item => item.value === value)
 }
 
 export default function KbQuestionBankPage() {
+  // 练习页的「想按知识点挑题」带 ?kbId=，错题本带 ?questionId=：两者都要落到具体库和具体题上
+  const [params] = useSearchParams()
+  const routeKbId = Number(params.get('kbId'))
+  const routeQuestionId = Number(params.get('questionId'))
   const [bases, setBases] = useState<KnowledgeBaseView[]>([])
   const [kbId, setKbId] = useState<number | null>(null)
   const [items, setItems] = useState<KbQuestionView[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [keyword, setKeyword] = useState('')
+  // 搜索下推到后端，所以输入要收一下：每敲一个字打一次接口，652 题也扛不住
+  const [debouncedKeyword, setDebouncedKeyword] = useState('')
   const [difficulty, setDifficulty] = useState<KbQuestionDifficulty | 'ALL'>('ALL')
   const [company, setCompany] = useState<string>('ALL')
+  const [companies, setCompanies] = useState<string[]>([])
   const [selected, setSelected] = useState<KbQuestionView | null>(null)
   const [detail, setDetail] = useState<KbQuestionView | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -38,6 +50,12 @@ export default function KbQuestionBankPage() {
 
   // 列表接口不带答案，选中后再拉详情：这样浏览列表不会提前看到答案。
   const shown = detail && detail.id === selected?.id ? detail : selected
+  const filtering = debouncedKeyword !== '' || difficulty !== 'ALL' || company !== 'ALL'
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 300)
+    return () => window.clearTimeout(timer)
+  }, [keyword])
 
   useEffect(() => {
     let cancelled = false
@@ -47,7 +65,8 @@ export default function KbQuestionBankPage() {
         if (cancelled) return
         const banks = list.filter(item => item.kind === 'QUESTION_BANK')
         setBases(banks)
-        setKbId(banks[0]?.id ?? null)
+        const fixed = banks.find(item => item.id === routeKbId)
+        setKbId(fixed?.id ?? banks[0]?.id ?? null)
       })
       .catch(err => {
         if (!cancelled) setError(err instanceof Error ? err.message : '知识库加载失败')
@@ -55,7 +74,24 @@ export default function KbQuestionBankPage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [routeKbId])
+
+  // 公司下拉的候选来自全库 distinct，而不是"第一页里出现过的公司"
+  useEffect(() => {
+    if (kbId == null) return
+    let cancelled = false
+    questionApi
+      .companies(kbId)
+      .then(list => {
+        if (!cancelled) setCompanies(list)
+      })
+      .catch(() => {
+        if (!cancelled) setCompanies([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [kbId])
 
   useEffect(() => {
     if (kbId == null) return
@@ -63,12 +99,37 @@ export default function KbQuestionBankPage() {
     setLoading(true)
     setError(null)
     questionApi
-      .list(kbId, 100)
+      .list(kbId, {
+        keyword: debouncedKeyword || undefined,
+        difficulty: difficulty === 'ALL' ? undefined : difficulty,
+        company: company === 'ALL' ? undefined : company,
+        limit: PAGE_SIZE,
+        offset: 0
+      })
       .then(page => {
         if (cancelled) return
         setItems(page.items)
         setTotal(page.total)
-        setSelected(page.items[0] ?? null)
+        const pinned = routeQuestionId > 0 ? page.items.find(entry => entry.id === routeQuestionId) : undefined
+        if (pinned) {
+          setSelected(pinned)
+          return
+        }
+        if (routeQuestionId > 0) {
+          // 深链的题不在第一页（错题本里很常见）：单独拉详情，右侧照样能看它
+          questionApi
+            .detail(routeQuestionId)
+            .then(view => {
+              if (!cancelled) setSelected(view)
+            })
+            .catch(() => {
+              if (!cancelled) setSelected(page.items[0] ?? null)
+            })
+          return
+        }
+        setSelected(prev =>
+          prev && page.items.some(item => item.id === prev.id) ? prev : page.items[0] ?? null
+        )
       })
       .catch(err => {
         if (!cancelled) setError(err instanceof Error ? err.message : '题目加载失败')
@@ -79,7 +140,28 @@ export default function KbQuestionBankPage() {
     return () => {
       cancelled = true
     }
-  }, [kbId])
+  }, [kbId, debouncedKeyword, difficulty, company, routeQuestionId])
+
+  const loadMore = async () => {
+    if (kbId == null || loading || loadingMore || items.length >= total) return
+    setLoadingMore(true)
+    setError(null)
+    try {
+      const page = await questionApi.list(kbId, {
+        keyword: debouncedKeyword || undefined,
+        difficulty: difficulty === 'ALL' ? undefined : difficulty,
+        company: company === 'ALL' ? undefined : company,
+        limit: PAGE_SIZE,
+        offset: items.length
+      })
+      setItems(prev => [...prev, ...page.items])
+      setTotal(page.total)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '加载更多失败')
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   useEffect(() => {
     if (!selected) {
@@ -129,27 +211,7 @@ export default function KbQuestionBankPage() {
     }
   }, [selected])
 
-  const companies = useMemo(() => {
-    const values = new Set<string>()
-    items.forEach(item => {
-      if (item.company) values.add(item.company)
-    })
-    return Array.from(values).sort((a, b) => a.localeCompare(b, 'zh-CN'))
-  }, [items])
-
-  const filtered = useMemo(() => {
-    const query = keyword.trim().toLowerCase()
-    return items.filter(item => {
-      if (difficulty !== 'ALL' && item.difficulty !== difficulty) return false
-      if (company !== 'ALL' && item.company !== company) return false
-      if (!query) return true
-      // 列表接口不再下发答案，本地搜索只匹配题干和标签。
-      const haystack = [item.stem, item.tags.join(' ')].join(' ').toLowerCase()
-      return haystack.includes(query)
-    })
-  }, [items, keyword, difficulty, company])
-
-  const activeBase = bases.find(item => item.id === kbId) ?? null
+  const activeBase = useMemo(() => bases.find(item => item.id === kbId) ?? null, [bases, kbId])
 
   return (
     <div className="flex h-[calc(100vh-5rem)] flex-col gap-4">
@@ -164,7 +226,7 @@ export default function KbQuestionBankPage() {
           </p>
         </div>
         <span className="rounded-full bg-primary-50 px-3 py-1 text-[11px] font-medium text-primary-600">
-          {total} 道题
+          {filtering ? `匹配 ${total} 道` : `${total} 道题`}
         </span>
       </header>
 
@@ -199,7 +261,7 @@ export default function KbQuestionBankPage() {
                 <input
                   value={keyword}
                   onChange={event => setKeyword(event.target.value)}
-                  placeholder="搜题干、答案或标签"
+                  placeholder="搜题干或标签（全库）"
                   className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-7 text-xs text-slate-700 outline-none transition focus:border-primary-300 focus:bg-white"
                 />
                 {keyword && (
@@ -262,14 +324,14 @@ export default function KbQuestionBankPage() {
                   <Loader2 className="h-5 w-5 animate-spin" />
                 </div>
               )}
-              {!loading && filtered.length === 0 && (
+              {!loading && items.length === 0 && (
                 <div className="flex h-full flex-col items-center justify-center text-center">
                   <p className="text-sm text-slate-500">没有匹配的题目</p>
                   <p className="mt-1 text-xs text-slate-400">换个关键词，或把筛选条件放宽</p>
                 </div>
               )}
               {!loading &&
-                filtered.map(item => {
+                items.map(item => {
                   const meta = difficultyMeta(item.difficulty)
                   const active = selected?.id === item.id
                   return (
@@ -307,6 +369,24 @@ export default function KbQuestionBankPage() {
                     </button>
                   )
                 })}
+
+              {!loading && items.length > 0 && (
+                <div className="flex items-center justify-center gap-2 px-3 py-3 text-[11.5px] text-slate-400">
+                  <span className="tabular-nums">
+                    已显示 {items.length} / {total}
+                  </span>
+                  {items.length < total && (
+                    <button
+                      type="button"
+                      onClick={loadMore}
+                      disabled={loadingMore}
+                      className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11.5px] text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      {loadingMore ? '加载中…' : `再加载 ${Math.min(PAGE_SIZE, total - items.length)} 道`}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </section>
 

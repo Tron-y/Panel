@@ -22,6 +22,14 @@ export interface KbQuestionPageView {
   total: number
 }
 
+export interface KbQuestionQuery {
+  keyword?: string
+  difficulty?: string
+  company?: string
+  limit?: number
+  offset?: number
+}
+
 export interface KbQuestionReferenceView {
   chunkId: number
   kbId: number
@@ -32,11 +40,25 @@ export interface KbQuestionReferenceView {
   concepts: string[]
 }
 
+/**
+ * 题库浏览。
+ *
+ * 筛选一律下推到后端：题库上千题时，前端只拿一页再本地过滤，等于"搜不到"。
+ */
 export const questionApi = {
-  list: (kbId: number, limit = 100, offset = 0) =>
-    apiClient.get<KbQuestionPageView, KbQuestionPageView>(
-      `/v1/kb/${kbId}/questions?limit=${limit}&offset=${offset}`
-    ),
+  list: (kbId: number, query: KbQuestionQuery = {}) => {
+    const params = new URLSearchParams()
+    params.set('limit', String(query.limit ?? 50))
+    params.set('offset', String(query.offset ?? 0))
+    if (query.keyword) params.set('keyword', query.keyword)
+    if (query.difficulty) params.set('difficulty', query.difficulty)
+    if (query.company) params.set('company', query.company)
+    return apiClient.get<KbQuestionPageView, KbQuestionPageView>(
+      `/v1/kb/${kbId}/questions?${params.toString()}`
+    )
+  },
+  companies: (kbId: number) =>
+    apiClient.get<string[], string[]>(`/v1/kb/${kbId}/questions/companies`),
   detail: (id: number) => apiClient.get<KbQuestionView, KbQuestionView>(`/v1/kb/questions/${id}`),
   references: (id: number) =>
     apiClient.get<KbQuestionReferenceView[], KbQuestionReferenceView[]>(

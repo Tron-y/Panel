@@ -2,6 +2,9 @@ import apiClient from './client'
 
 export type QuizResult = 'CORRECT' | 'WRONG' | 'UNSURE' | 'SKIPPED'
 
+/** 抽题范围：整库随机，或只从错题本里抽。 */
+export type QuizScope = 'RANDOM' | 'WRONG'
+
 export interface KbQuizItemView {
   attemptId: number
   ordinal: number
@@ -173,9 +176,15 @@ export interface KbCategoryRelationView {  id: number
 }
 
 export const quizApi = {
-  /** 开一组题：返回的题面**不含答案**，答案要调 reveal 才给。 */
-  start(kbId: number, size = 5): Promise<KbQuizSessionView> {
-    return apiClient.post<KbQuizSessionView, KbQuizSessionView>(`/v1/kb/${kbId}/quiz`, { size })
+  /** 开一组题：返回的题面**不含答案**，答案要调 reveal 才给。scope=WRONG 只从错题本抽。 */
+  start(kbId: number, size = 5, scope: QuizScope = 'RANDOM'): Promise<KbQuizSessionView> {
+    return apiClient.post<KbQuizSessionView, KbQuizSessionView>(`/v1/kb/${kbId}/quiz`, { size, scope })
+  },
+  /** 续上进度：这个库还没做完的那一组；没有就返回 null（不是错误）。 */
+  latest(kbId: number): Promise<KbQuizSessionView | null> {
+    return apiClient.get<KbQuizSessionView | null, KbQuizSessionView | null>(
+      `/v1/kb/${kbId}/quiz/session/latest`
+    )
   },
   session(sessionId: number): Promise<KbQuizSessionView> {
     return apiClient.get<KbQuizSessionView, KbQuizSessionView>(`/v1/kb/quiz/sessions/${sessionId}`)

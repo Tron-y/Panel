@@ -51,7 +51,21 @@ public class KbQuizController {
     public ApiResponse<KbQuizViews.Session> start(@PathVariable Long kbId,
                                                   @RequestBody(required = false) @Valid StartQuizRequest request) {
         CurrentActor actor = require("knowledge:read");
-        return ApiResponse.success(quiz.start(kbId, actor.userId(), request == null ? null : request.size()));
+        return ApiResponse.success(quiz.start(kbId, actor.userId(),
+                request == null ? null : request.size(),
+                request == null ? null : request.scope()));
+    }
+
+    /**
+     * 续上进度：刷新页面后回到上次没做完的那一组。
+     *
+     * <p>没有未完成的会话时 {@code data} 为 {@code null}——前端据此显示「开始刷题」，
+     * 而不是把"没有进度"当成错误弹出来。</p>
+     */
+    @GetMapping("/{kbId}/quiz/session/latest")
+    public ApiResponse<KbQuizViews.Session> latest(@PathVariable Long kbId) {
+        CurrentActor actor = require("knowledge:read");
+        return ApiResponse.success(quiz.latestRunning(kbId, actor.userId()));
     }
 
     @GetMapping("/quiz/sessions/{sessionId}")

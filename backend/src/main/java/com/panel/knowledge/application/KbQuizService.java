@@ -26,10 +26,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -50,6 +52,10 @@ public class KbQuizService {
     /** 同一知识点一次最多抽几题：避免 5 题全砸在一个节点上。 */
     private static final int MAX_PER_NODE = 2;
     private static final int RECENT_CORRECT_DAYS = 3;
+    /** 错题池上限：一次只练 20 题，取 500 道错题足够覆盖加权。 */
+    private static final int WRONG_POOL_LIMIT = 500;
+    /** 答错时最多推几个同父兄弟知识点：太多会让「相关」变成噪声。 */
+    private static final int MAX_SIBLINGS = 4;
 
     private static final double W_NEVER = 1.2;
     private static final double W_WRONG = 3.0;
@@ -98,15 +104,69 @@ public class KbQuizService {
 
     // ------------------------------------------------------------------ 抽题
 
-    @Transactional
-    public KbQuizViews.Session start(Long kbId, Long userId, Integer size) {
-        requireBase(kbId);
-        int target = clamp(size == null ? DEFAULT_SIZE : size, 1, MAX_SIZE);
+    /** 抽题范围：整库随机 vs 只练错题。 */
+    public enum Scope {
+        RANDOM,
+        WRONG;
+
+        public static Scope parse(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return RANDOM;
+            }
+            try {
+                return valueOf(raw.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ex) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "不支持的抽题范围：" + raw);
+            }
+        }
+    }
+
+    /** 整库池：单库上限 2 万题，超出请先拆库（见 KbQuestionStore.findAllByKb）。 */
+    private List<KbQuestion> bankPool(Long kbId) {
         List<KbQuestion> pool = questions.findAllByKb(kbId);
         if (pool.isEmpty()) {
             throw new BusinessException(ErrorCode.CONFLICT,
                     "题库里还没有题目：先上传题库文档，等入库完成（READY）后再抽题");
         }
+        return pool;
+    }
+
+    /**
+     * 错题池：错题本里的题（WRONG / UNSURE），按错得次数排。
+     *
+     * <p>错题本里的 id 可能指向已经被删掉的题（重传文档会重建题目），所以这里按 id 回表取实体，
+     * 取不到的直接跳过——拿孤儿 id 去抽题会在 reveal 时撞「题目已被删除」。</p>
+     */
+    private List<KbQuestion> wrongPool(Long kbId, Long userId) {
+        List<Long> ids = quiz.findWrongQuestionIds(userId, kbId, WRONG_POOL_LIMIT);
+        if (ids.isEmpty()) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "错题本是空的：先在「随机」里做几道，答错或标「不确定」的题会进错题本");
+        }
+        Map<Long, KbQuestion> byId = new HashMap<>();
+        for (KbQuestion question : questions.findByIds(ids)) {
+            byId.put(question.getId(), question);
+        }
+        List<KbQuestion> pool = new ArrayList<>(ids.size());
+        for (Long id : ids) {
+            KbQuestion question = byId.get(id);
+            if (question != null) {
+                pool.add(question);
+            }
+        }
+        if (pool.isEmpty()) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "错题本里的题目都已被删除（重传文档会重建题目），先随机练几道把错题本刷回来");
+        }
+        return pool;
+    }
+
+    @Transactional
+    public KbQuizViews.Session start(Long kbId, Long userId, Integer size, String rawScope) {
+        requireBase(kbId);
+        Scope scope = Scope.parse(rawScope);
+        int target = clamp(size == null ? DEFAULT_SIZE : size, 1, MAX_SIZE);
+        List<KbQuestion> pool = scope == Scope.WRONG ? wrongPool(kbId, userId) : bankPool(kbId);
         Map<Long, Long> categoryOf = primaryCategoryOf(kbId);
         Map<Long, KbQuizAttempt> latest = latestAttempts(userId, kbId);
         // 能力值驱动的权重：开关关掉就传空表，自动退回旧的固定启发式（compare 用）。
@@ -128,8 +188,29 @@ public class KbQuizService {
                     categoryOf.get(questionId)));
         }
         quiz.saveAttempts(attempts);
-        log.info("刷题开新会话 kbId={} userId={} 题数={}", kbId, userId, attempts.size());
+        log.info("刷题开新会话 kbId={} userId={} 题数={} 范围={}", kbId, userId, attempts.size(), scope);
         return toSessionView(session, attempts, byId);
+    }
+
+    /**
+     * 续上进度：这个库里还没做完的那一组。
+     *
+     * <p>没有就返回 {@code null}（前端据此显示"开始刷题"而不是空白页）。题目全被删掉的
+     * 空壳会话按"没有"处理——恢复到一组「（题目已删除）」对用户没有任何意义。</p>
+     */
+    @Transactional(readOnly = true)
+    public KbQuizViews.Session latestRunning(Long kbId, Long userId) {
+        requireBase(kbId);
+        KbQuizSession session = quiz.findLatestRunning(userId, kbId);
+        if (session == null) {
+            return null;
+        }
+        List<KbQuizAttempt> attempts = quiz.findAttempts(session.getId());
+        Map<Long, KbQuestion> alive = questionsOf(attempts);
+        if (alive.isEmpty()) {
+            return null;
+        }
+        return toSessionView(session, attempts, alive);
     }
 
     @Transactional(readOnly = true)
@@ -610,23 +691,62 @@ public class KbQuizService {
                 "/kb/" + kbId + "/catalog?node=" + node.getId(), node.description());
     }
 
+    /**
+     * 相邻知识点。
+     *
+     * <p>手工关系表（{@code kb_category_relation}）一直没人填，于是答错时那块「相关知识点」永远是空的。
+     * 这里补一层**不落库**的推断：同一父节点下的兄弟节点天然相邻（「进程与线程」的兄弟是「协程与纤程」），
+     * 语义可靠、不需要人工维护。之所以不写进关系表：目录是产品结构，自动灌关系会把它永久污染，
+     * 而错挂一个知识点比不挂更糟（学员会以为系统在胡说）。</p>
+     */
     private List<KbQuizViews.Related> related(Long kbId, Long categoryId, Map<Long, KbCategory> tree) {
         if (categoryId == null) {
             return List.of();
         }
         List<KbQuizViews.Related> result = new ArrayList<>();
+        Set<Long> used = new HashSet<>();
+        used.add(categoryId);
         for (KbCategoryRelation relation : relations.findByCategory(kbId, categoryId)) {
             boolean outgoing = categoryId.equals(relation.fromCategoryId());
             Long otherId = outgoing ? relation.toCategoryId() : relation.fromCategoryId();
             KbCategory other = tree.get(otherId);
-            if (other == null) {
+            if (other == null || !used.add(otherId)) {
                 continue;
             }
             result.add(new KbQuizViews.Related(other.getId(), other.name(), relation.relation(),
                     relation.weight() == null ? 0.5d : relation.weight(), outgoing ? "OUT" : "IN"));
         }
+        result.addAll(siblings(tree, categoryId, used));
         return result;
     }
+
+    /** 同父兄弟，按目录顺序取前 {@link #MAX_SIBLINGS} 个（已经出现在关系里的跳过）。 */
+    private List<KbQuizViews.Related> siblings(Map<Long, KbCategory> tree, Long categoryId, Set<Long> used) {
+        KbCategory self = tree.get(categoryId);
+        if (self == null || self.parentId() == null || self.parentId() == KbCategory.ROOT_PARENT_ID) {
+            return List.of();
+        }
+        List<KbCategory> sameParent = new ArrayList<>();
+        for (KbCategory node : tree.values()) {
+            if (!self.parentId().equals(node.parentId())) {
+                continue;
+            }
+            sameParent.add(node);
+        }
+        sameParent.sort(Comparator.comparing(KbCategory::getId));
+        List<KbQuizViews.Related> result = new ArrayList<>();
+        for (KbCategory node : sameParent) {
+            if (!used.add(node.getId())) {
+                continue;
+            }
+            result.add(new KbQuizViews.Related(node.getId(), node.name(), "SIBLING", 0.2d, "OUT"));
+            if (result.size() >= MAX_SIBLINGS) {
+                break;
+            }
+        }
+        return result;
+    }
+
 
     private String pathOf(KbCategory node, Map<Long, KbCategory> tree) {
         List<String> names = new ArrayList<>();
