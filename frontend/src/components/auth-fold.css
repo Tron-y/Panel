@@ -1,0 +1,125 @@
+.auth-experience--fold { position:relative; isolation:isolate; width:100%; height:100svh; min-height:600px; overflow:hidden; background:#f5f5f0; color:#272824; font-family:"Inter","PingFang SC","Microsoft YaHei",sans-serif; -webkit-font-smoothing:antialiased; }
+    .auth-experience--fold, .auth-experience--fold * { box-sizing:border-box; }
+    .auth-experience--fold .fold-sculpture { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+    .auth-experience--fold .fold-header { position:absolute; z-index:3; top:0; left:0; width:100%; display:flex; justify-content:space-between; align-items:center; padding:30px 38px; color:#272824; mix-blend-mode:normal; }
+    .auth-experience--fold .fold-brand { display:flex; align-items:center; gap:10px; font-size:24px; font-weight:500; letter-spacing:-1.1px; line-height:1; }
+    .auth-experience--fold .fold-monogram { display:flex; align-items:center; gap:2px; width:24px; height:24px; transform:skewY(-18deg); }
+    .auth-experience--fold .fold-monogram span { display:block; height:22px; width:6px; background:currentColor; }
+    .auth-experience--fold .fold-monogram span:nth-child(2) { height:16px; opacity:.65; }
+    .auth-experience--fold .fold-monogram span:nth-child(3) { height:10px; opacity:.9; }
+    .auth-experience--fold .fold-product { font-size:12px; font-weight:400; line-height:1.5; letter-spacing:1px; }
+    .auth-experience--fold .fold-main { position:absolute; z-index:2; inset:0; display:flex; align-items:center; justify-content:center; padding:91px 30px 67px; }
+    .auth-experience--fold .fold-login { width:320px; max-width:100%; }
+    .auth-experience--fold .fold-intro { margin-bottom:30px; }
+    .auth-experience--fold .fold-eyebrow { margin:0 0 11px; color:#70716a; font-size:12px; font-weight:400; letter-spacing:1px; line-height:1.5; }
+    .auth-experience--fold h1 { margin:0; color:#252622; font-size:30px; font-weight:500; line-height:1.48; letter-spacing:-.9px; }
+    .auth-experience--fold .fold-form { margin:0; }
+    .auth-experience--fold .fold-field + .fold-field { margin-top:21px; }
+    .auth-experience--fold .fold-field > label { display:block; margin:0 0 8px; color:#494a43; font-size:12px; font-weight:500; line-height:1.5; }
+    .auth-experience--fold .fold-field input { display:block; width:100%; height:44px; padding:0 0 11px; margin:0; border:0; border-bottom:1px solid #bfc0b7; border-radius:0; background:transparent; color:#252622; font-family:inherit; font-size:14px; font-weight:400; line-height:1.5; box-shadow:none; transition:border-color .2s; }
+    .auth-experience--fold .fold-field input::placeholder { color:#74756d; opacity:1; }
+    .auth-experience--fold .fold-field input:focus { border-bottom-color:#34362f; }
+    .auth-experience--fold .fold-password-wrap { position:relative; }
+    .auth-experience--fold .fold-password-wrap input { padding-right:48px; }
+    .auth-experience--fold button { font-family:inherit; }
+    .auth-experience--fold .fold-reveal { position:absolute; right:0; top:-3px; height:44px; min-width:42px; padding:0 0 9px 10px; border:0; border-radius:0; background:transparent; color:#686a61; font-size:12px; font-weight:400; }
+    .auth-experience--fold .fold-text-button { display:inline; padding:3px 0; border:0; border-bottom:1px solid transparent; border-radius:0; background:transparent; color:#4b4d45; font-size:12px; font-weight:400; line-height:1.5; transition:border-color .2s; }
+    .auth-experience--fold .fold-text-button:hover { border-bottom-color:#777b6e; }
+    .auth-experience--fold .fold-submit { display:flex; align-items:center; justify-content:space-between; width:100%; height:48px; margin-top:24px; padding:0 18px; border:1px solid #2d2f29; border-radius:2px; background:#2d2f29; color:#fff; font-size:14px; font-weight:400; line-height:1; letter-spacing:2px; transition:background .2s, transform .2s; }
+    .auth-experience--fold .fold-submit:hover { background:#151612; }
+    .auth-experience--fold .fold-submit:active { transform:translateY(1px); }
+    .auth-experience--fold .fold-arrow { font-size:21px; font-weight:400; line-height:1; letter-spacing:0; }
+    .auth-experience--fold .fold-feedback { min-height:18px; margin:11px 0 0; color:#62655a; font-size:12px; font-weight:400; line-height:1.5; }
+    .auth-experience--fold .fold-signup { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:7px; margin:13px 0 0; color:#888a80; font-size:12px; font-weight:400; line-height:1.5; }
+    .auth-experience--fold .fold-create { color:#41443a; }
+    .auth-experience--fold .fold-footer { position:absolute; z-index:3; bottom:27px; left:38px; right:38px; display:flex; align-items:center; justify-content:space-between; gap:15px; color:#272824; mix-blend-mode:normal; font-size:11px; font-weight:400; line-height:1.5; letter-spacing:.5px; }
+    @media (max-width:680px) {
+      .auth-experience--fold { height:740px; }
+      .auth-experience--fold .fold-header { padding:28px 26px; }
+      .auth-experience--fold .fold-brand { font-size:23px; }
+      .auth-experience--fold .fold-product { font-size:11px; letter-spacing:0; }
+      .auth-experience--fold .fold-main { padding:104px 28px 117px; }
+      .auth-experience--fold .fold-login { width:320px; }
+      .auth-experience--fold h1 { font-size:29px; line-height:1.5; }
+      .auth-experience--fold .fold-intro { margin-bottom:31px; }
+      .auth-experience--fold .fold-field input { font-size:16px; }
+      .auth-experience--fold .fold-footer { bottom:25px; left:26px; right:26px; font-size:11px; }
+      .auth-experience--fold .fold-footer span:last-child { max-width:95px; text-align:right; }
+    }
+    @media (max-width:380px) {
+      .auth-experience--fold .fold-header { padding:26px 24px; }
+      .auth-experience--fold .fold-product { max-width:88px; text-align:right; }
+      .auth-experience--fold h1 { font-size:27px; }
+      .auth-experience--fold .fold-main { padding-left:26px; padding-right:26px; }
+    }
+    @media (pointer:coarse) {
+      .auth-experience--fold .fold-reveal { min-width:44px; }
+      .auth-experience--fold .fold-create { min-height:44px; display:inline-flex; align-items:center; }
+      .auth-experience--fold .fold-signup { margin-top:3px; }
+    }
+.auth-experience--fold { grid-template-rows: auto minmax(0, 1fr); color:#272824; background:#f5f5f0; }
+.auth-experience--fold .auth-world { z-index:0; background:#f5f5f0; }
+.auth-experience--fold .auth-header { z-index:3; padding:34px 4.5vw; color:#272824; }
+.auth-experience--fold .auth-brand { gap:11px; }
+.auth-experience--fold .auth-brand > span:nth-child(2) { color:#171815; font-size:27px; font-weight:550; letter-spacing:-1.2px; }
+.auth-experience--fold .auth-brand-dot { display:none; }
+.auth-experience--fold .auth-brand-divider, .auth-experience--fold .auth-brand-description { display:none; }
+.auth-experience--fold .auth-brand-mark { width:23px; height:26px; }
+.auth-experience--fold .auth-brand-mark > span { top:2px; left:0; width:5px; height:22px; border-radius:0; background:#20211e; }
+.auth-experience--fold .auth-brand-mark > span:last-child { top:1px; left:10px; height:18px; border-radius:0; background:#20211e; transform:skewY(-18deg); }
+.auth-experience--fold .auth-brand-mark::after { position:absolute; top:4px; left:19px; width:4px; height:12px; background:#20211e; content:""; transform:skewY(-18deg); }
+.auth-experience--fold .auth-header-note { color:#242520; font-size:12px; font-weight:550; letter-spacing:0; }
+.auth-experience--fold .auth-header-note > span, .auth-experience--fold .auth-header-note > svg { display:none; }
+.auth-experience--fold .auth-form-container { z-index:2; grid-column:1; grid-row:2; padding:26px 24px 70px; }
+.auth-experience--fold .auth-form-panel { width:420px; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; backdrop-filter:none; }
+.auth-experience--fold .auth-login-heading { margin-bottom:26px; }
+.auth-experience--fold .auth-login-eyebrow { margin:0 0 10px; color:#70716a; font-size:12px; font-weight:400; letter-spacing:1px; }
+.auth-experience--fold .auth-login-heading h1 { color:#252622; font-size:30px; font-weight:500; line-height:1.48; letter-spacing:-.9px; }
+.auth-experience--fold .auth-login-heading h1 > span { color:inherit; }
+.auth-experience--fold .auth-login-heading > p { display:none; }
+.auth-experience--fold .auth-login-form { gap:0; }
+.auth-experience--fold .auth-login-label { margin:0 0 5px; color:#494a43; font-size:12px; font-weight:500; letter-spacing:0; }
+.auth-experience--fold .auth-login-form label + label { margin-top:18px; }
+.auth-experience--fold .auth-login-label { display:block; }
+.auth-experience--fold .fold-field > .relative { position:relative; }
+.auth-experience--fold .fold-password-wrap { position:relative; }
+.auth-experience--fold .fold-field > .auth-login-label { margin-bottom:0; }
+.auth-experience--fold .auth-login-form label { display:block; margin:0; }
+.auth-experience--fold .auth-login-form label + label { margin-top:21px; }
+.auth-experience--fold .auth-login-caps-lock { position:absolute; top:0; right:0; font-size:10px; }
+.auth-experience--fold .auth-login-form label:has(.auth-login-caps-lock) .auth-login-label { position:relative; }
+.auth-experience--fold .auth-login-form [role='alert'] { margin-top:14px; }
+.auth-experience--fold .auth-login-input { height:42px; padding:0 0 9px; border:0; border-bottom:1px solid #bfc0b7; border-radius:0; background:transparent; color:#252622; font-size:14px; box-shadow:none; }
+.auth-experience--fold .auth-login-input::placeholder { color:#74756d; }
+.auth-experience--fold .auth-login-input:hover { border-color:#888a80; }
+.auth-experience--fold .auth-login-input:focus { border-bottom-color:#34362f; background:transparent; box-shadow:none; }
+.auth-experience--fold .auth-login-submit { height:48px; justify-content:space-between; margin-top:23px; padding:0 18px; border:1px solid #2d2f29; border-radius:2px; background:#2d2f29; color:#fff; box-shadow:none; font-size:14px; font-weight:400; letter-spacing:2px; }
+.auth-experience--fold .auth-login-submit:hover { background:#151612; }
+.auth-experience--fold .auth-login-submit > svg { width:19px; height:19px; }
+.auth-experience--fold .auth-login-register { margin-top:13px; color:#888a80; font-size:12px; }
+.auth-experience--fold .auth-login-register a { color:#41443a; font-weight:400; }
+.auth-experience--fold .auth-login-divider, .auth-experience--fold .auth-login-assurance { display:none; }
+.auth-experience--fold .auth-fold-password-toggle { width:44px; height:44px; border-radius:0; color:#686a61; background:transparent; box-shadow:none; font-size:12px; }
+.auth-experience--fold .auth-fold-password-toggle:hover { background:transparent; color:#34362f; }
+.auth-experience--fold .auth-fold-down { position:absolute; z-index:3; bottom:22px; left:50%; display:grid; width:34px; height:34px; place-items:center; transform:translateX(-50%); border:1px solid #dedfd8; border-radius:50%; background:#fff; color:#292a25; box-shadow:0 2px 7px #15161212; }
+.auth-experience--fold .auth-fold-down svg { width:18px; height:18px; }
+.auth-experience--fold .fold-footer { display:none; }
+@media (max-width:680px) {
+  .auth-experience--fold { min-height:600px; height:100svh; }
+  .auth-experience--fold .auth-header { padding:26px 24px; }
+  .auth-experience--fold .auth-brand > span:nth-child(2) { font-size:23px; }
+  .auth-experience--fold .auth-header-note { font-size:11px; }
+  .auth-experience--fold .auth-form-container { padding:32px 28px 86px; }
+  .auth-experience--fold .auth-form-panel { width:320px; }
+  .auth-experience--fold .auth-login-heading { margin-bottom:31px; }
+  .auth-experience--fold .auth-login-heading h1 { font-size:29px; }
+}
+@media (max-width:380px) {
+  .auth-experience--fold .auth-header { padding:24px 20px; }
+  .auth-experience--fold .auth-header-note { max-width:88px; text-align:right; }
+  .auth-experience--fold .auth-form-container { padding-left:26px; padding-right:26px; }
+  .auth-experience--fold .auth-login-heading h1 { font-size:27px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .auth-experience--fold *, .auth-experience--fold *::before, .auth-experience--fold *::after { animation:none!important; transition:none!important; }
+}

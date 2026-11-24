@@ -1,15 +1,11 @@
 import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowRight,
+  ArrowUpRight,
   CircleExclamationPoint,
-  Eye,
-  EyeOff,
   LoaderCircle,
-  Lock,
   ShieldCheck,
   TriangleExclamationPoint,
-  User
 } from 'lucide-react'
 import { authApi } from '@/api/auth'
 import { ApiError, setToken } from '@/api/client'
@@ -61,18 +57,19 @@ export default function LoginPage() {
     }
   }
 
-  const inputClass =
-    'h-12 w-full rounded-2xl border border-slate-200 bg-white text-sm text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-slate-400 hover:border-slate-300 focus:border-primary-400 focus:ring-4 focus:ring-primary-100/80'
+  const inputClass = 'auth-login-input'
 
   return (
-    <AuthFrame>
-      <h1 className="sr-only">Panel 登录</h1>
+    <AuthFrame theme="fold">
+      <div className="auth-login-heading fold-intro">
+        <div className="auth-login-eyebrow">欢迎回到 Panel</div>
+        <h1>让下一次面试，<br />从容开始。</h1>
+      </div>
 
-      <form onSubmit={submit} className="space-y-4" noValidate>
-        <label className="group block">
-          <span className="mb-1.5 block text-[12px] font-medium text-slate-600">用户名</span>
+      <form onSubmit={submit} className="auth-login-form" noValidate>
+        <label className="group block fold-field">
+          <span className="auth-login-label">用户名</span>
           <div className="relative">
-            <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-primary-500" />
             <input
               ref={usernameRef}
               value={username}
@@ -80,26 +77,25 @@ export default function LoginPage() {
                 setUsername(event.target.value)
                 if (error) setError(null)
               }}
-              className={`${inputClass} pl-10 pr-3`}
+              className={inputClass}
               autoComplete="username"
-              placeholder="请输入用户名"
+              placeholder="输入用户名"
               aria-label="用户名"
             />
           </div>
         </label>
 
-        <label className="group block">
-          <span className="mb-1.5 flex items-center justify-between text-[12px] font-medium text-slate-600">
+        <label className="group block fold-field fold-password-field">
+          <span className="auth-login-label flex items-center justify-between">
             密码
             {capsOn && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-normal text-amber-600">
+              <span className="auth-login-caps-lock inline-flex items-center gap-1 text-[11px] font-normal text-amber-600">
                 <TriangleExclamationPoint className="h-3 w-3" />
                 大写锁定已开启
               </span>
             )}
           </span>
-          <div className="relative">
-            <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-primary-500" />
+          <div className="relative fold-password-wrap">
             <input
               ref={passwordRef}
               type={showPassword ? 'text' : 'password'}
@@ -110,21 +106,20 @@ export default function LoginPage() {
               }}
               onKeyUp={event => setCapsOn(event.getModifierState?.('CapsLock') ?? false)}
               onBlur={() => setCapsOn(false)}
-              className={`${inputClass} pl-10 pr-11`}
+              className={`${inputClass} pr-11`}
               autoComplete="current-password"
               placeholder="请输入密码"
               aria-label="密码"
               aria-invalid={Boolean(error)}
-              autoFocus
             />
             <button
               type="button"
               onClick={() => setShowPassword(value => !value)}
               aria-label={showPassword ? '隐藏密码' : '显示密码'}
               aria-pressed={showPassword}
-              className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+              className="auth-fold-password-toggle absolute right-0 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center text-slate-500"
             >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {showPassword ? '隐藏' : '显示'}
             </button>
           </div>
         </label>
@@ -143,9 +138,8 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="group relative flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-primary-600 via-primary-500 to-violet-500 text-sm font-semibold text-white shadow-[0_14px_32px_-14px_rgba(79,70,229,0.8)] transition-all duration-200 hover:shadow-[0_20px_42px_-16px_rgba(79,70,229,0.9)] hover:brightness-[1.04] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70 disabled:shadow-none"
+          className="auth-login-submit group fold-submit"
         >
-          <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full" />
           {loading ? (
             <>
               <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -154,23 +148,23 @@ export default function LoginPage() {
           ) : (
             <>
               登录
-              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+              <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
             </>
           )}
         </button>
       </form>
 
-      <div className="mt-6 flex items-center justify-center gap-1 text-[12px] text-slate-500">
+      <div className="auth-login-register">
         <span>还没有账号？</span>
         <Link
           to="/register"
-          className="font-medium text-primary-600 underline-offset-4 transition-colors hover:text-primary-700 hover:underline"
         >
-          注册一个工作区
+          创建账号<ArrowUpRight className="h-3 w-3" aria-hidden="true" />
         </Link>
       </div>
 
-      <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+      <div className="auth-login-divider" aria-hidden="true" />
+      <div className="auth-login-assurance">
         <ShieldCheck className="h-3.5 w-3.5" />
         也可以由管理员统一开通后直接登录
       </div>
