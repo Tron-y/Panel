@@ -20,6 +20,7 @@ import KbChatPage from '@/pages/KbChatPage'
 import KbCatalogPage from '@/pages/KbCatalogPage'
 import KbQuestionBankPage from '@/pages/KbQuestionBankPage'
 import KbQuizPage from '@/pages/KbQuizPage'
+import { KB_ENABLED } from '@/config/features'
 
 function Guard({ children }: { children: React.ReactNode }) {
   const location = useLocation()
@@ -138,70 +139,75 @@ export default function App() {
           </Shell>
         }
       />
-      <Route
-        path="/kb"
-        element={
-          <Shell>
-            <KnowledgeBaseListPage />
-          </Shell>
-        }
-      />
-      <Route
-        path="/kb/chat"
-        element={
-          <Shell>
-            <KbChatPage />
-          </Shell>
-        }
-      />
-      <Route
-        path="/kb/questions"
-        element={
-          <Shell>
-            <KbQuestionBankPage />
-          </Shell>
-        }
-      />
-      <Route
-        path="/kb/quiz"
-        element={
-          <Shell>
-            <KbQuizPage />
-          </Shell>
-        }
-      />
-      <Route
-        path="/kb/:id/catalog"
-        element={
-          <Shell>
-            <KbCatalogPage />
-          </Shell>
-        }
-      />
-      <Route
-        path="/kb/:id/quiz"
-        element={
-          <Shell>
-            <KbQuizPage />
-          </Shell>
-        }
-      />
-      <Route
-        path="/kb/:id/chat"
-        element={
-          <Shell>
-            <KbChatPage />
-          </Shell>
-        }
-      />
-      <Route
-        path="/kb/:id"
-        element={
-          <Shell>
-            <KnowledgeBaseDetailPage />
-          </Shell>
-        }
-      />
+      {/* 知识库链路跟着 VITE_KB_ENABLED 走：本包不跑 ES/Milvus，关掉后 /kb/* 落进兜底重定向 */}
+      {KB_ENABLED && (
+        <>
+          <Route
+            path="/kb"
+            element={
+              <Shell>
+                <KnowledgeBaseListPage />
+              </Shell>
+            }
+          />
+          <Route
+            path="/kb/chat"
+            element={
+              <Shell>
+                <KbChatPage />
+              </Shell>
+            }
+          />
+          <Route
+            path="/kb/questions"
+            element={
+              <Shell>
+                <KbQuestionBankPage />
+              </Shell>
+            }
+          />
+          <Route
+            path="/kb/quiz"
+            element={
+              <Shell>
+                <KbQuizPage />
+              </Shell>
+            }
+          />
+          <Route
+            path="/kb/:id/catalog"
+            element={
+              <Shell>
+                <KbCatalogPage />
+              </Shell>
+            }
+          />
+          <Route
+            path="/kb/:id/quiz"
+            element={
+              <Shell>
+                <KbQuizPage />
+              </Shell>
+            }
+          />
+          <Route
+            path="/kb/:id/chat"
+            element={
+              <Shell>
+                <KbChatPage />
+              </Shell>
+            }
+          />
+          <Route
+            path="/kb/:id"
+            element={
+              <Shell>
+                <KnowledgeBaseDetailPage />
+              </Shell>
+            }
+          />
+        </>
+      )}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

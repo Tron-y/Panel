@@ -30,15 +30,22 @@ echo "[$(date -Is)] db backup start"
 OUT="$BACKUP_DIR/db-$STAMP.sql.gz"
 mysqldump --defaults-extra-file="$CNF" \
   --single-transaction --quick --triggers \
+  --no-tablespaces \
   --default-character-set=utf8mb4 \
   "$MYSQL_DATABASE" | gzip -6 > "$OUT"
 
 # 基本完整性校验：gzip 能解、能看到 CREATE TABLE
+# 注意不能写成 `gzip -dc | head | grep -q`：grep -q 命中即退出会让上游收到 SIGPIPE(141)，
+# 在 pipefail 下整个条件被判失败，把好备份误报成损坏。先落临时文件再查。
 gzip -t "$OUT"
-if ! gzip -dc "$OUT" | head -n 400 | grep -q 'CREATE TABLE'; then
+HEAD_CHK="$(mktemp)"
+gzip -dc "$OUT" 2>/dev/null | head -n 400 > "$HEAD_CHK" || true
+if ! grep -q 'CREATE TABLE' "$HEAD_CHK"; then
   echo "!! 备份疑似损坏：$OUT" >&2
+  rm -f "$HEAD_CHK"
   exit 1
 fi
+rm -f "$HEAD_CHK"
 SIZE="$(du -h "$OUT" | cut -f1)"
 echo "[$(date -Is)] db backup ok  $OUT ($SIZE)"
 

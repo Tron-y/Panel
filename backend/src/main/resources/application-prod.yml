@@ -1,0 +1,71 @@
+# 生产 profile（SPRING_PROFILES_ACTIVE=prod 时才生效）。
+#
+# 与 dev 的根本区别：这里**刻意不给任何弱默认值**。
+# 缺一个环境变量就启动失败，而不是静默用 123456 连上库——
+# 前者是分钟级可发现的配置问题，后者是长期存在的公开弱口令。
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    # useSSL=true：口令与简历正文不走明文回源
+    url: jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:panel_ai}?useUnicode=true&characterEncoding=utf8&useSSL=true&serverTimezone=Asia/Shanghai
+    username: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_HOST_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  kafka:
+    bootstrap-servers: ${PANEL_KAFKA_BOOTSTRAP}
+    consumer:
+      # 生产从最新开始消费，避免重启时把历史任务重放一遍
+      auto-offset-reset: latest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
+
+# 生产不写入引导管理员：账号由首次部署时显式提供，且不提供默认密码。
+platform-admin:
+  email: ${PLATFORM_ADMIN_EMAIL:}
+  username: ${PLATFORM_ADMIN_USERNAME:}
+  password: ${PLATFORM_ADMIN_PASSWORD:}
+  force-password-sync: false
+
+panel:
+  environment: prod
+  job-queue: ${PANEL_JOB_QUEUE:redis}
+  kafka:
+    job-topic: ${PANEL_KAFKA_JOB_TOPIC:panel.async.job.ready}
+    dlq-topic: ${PANEL_KAFKA_DLQ_TOPIC:panel.async.job.dlq}
+    consumer-group: ${PANEL_KAFKA_CONSUMER_GROUP:panel-ingest-workers}
+  object-store: minio
+  object-store.minio-endpoint: ${PANEL_OBJECT_STORE_MINIO_ENDPOINT}
+  object-store.minio-access-key: ${PANEL_OBJECT_STORE_MINIO_ACCESS_KEY}
+  object-store.minio-secret-key: ${PANEL_OBJECT_STORE_MINIO_SECRET_KEY}
+  object-store.minio-bucket: ${PANEL_OBJECT_STORE_MINIO_BUCKET:panel-ai}
+  interview:
+    analysis:
+      # 单份简历逐模块点评的并发数；批量入库时按模型配额往下调
+      max-parallel-modules: ${PANEL_ANALYSIS_PARALLEL_MODULES:3}
+    study-plan:
+      weak-threshold: ${PANEL_STUDY_PLAN_WEAK_THRESHOLD:60}
+  search:
+    keyword-backend: elasticsearch
+    vector-backend: milvus
+    elasticsearch-url: ${PANEL_ES_URL}
+    milvus-url: ${PANEL_MILVUS_URL}
+    require-dual-recall: ${PANEL_SEARCH_REQUIRE_DUAL_RECALL:true}
+  knowledge:
+    ingest:
+      two-phase: ${PANEL_KNOWLEDGE_INGEST_TWO_PHASE:true}
+      max-attempts: ${PANEL_KNOWLEDGE_INGEST_MAX_ATTEMPTS:5}
+      retry-base-seconds: ${PANEL_KNOWLEDGE_INGEST_RETRY_BASE_SECONDS:30}
+      lease-minutes: ${PANEL_KNOWLEDGE_INGEST_LEASE_MINUTES:5}
+
+logging:
+  level:
+    # 生产只留 INFO；排查百炼链路时临时调成 DEBUG
+    com.panel.ai.infrastructure.bailian: ${PANEL_LOG_BAILIAN_LEVEL:INFO}
