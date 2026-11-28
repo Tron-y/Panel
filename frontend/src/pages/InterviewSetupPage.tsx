@@ -90,15 +90,15 @@ export default function InterviewSetupPage() {
         返回批注
       </Link>
 
-      <div className="mb-6 mt-4">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">开始模拟面试</h1>
+      <div className="mb-5 mt-4 sm:mb-6">
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">开始模拟面试</h1>
         <p className="mt-1 text-sm text-slate-500">
           {resume ? resume.fileName : `简历 #${resumeId}`}
           {stats ? ` · ${stats.modules} 个模块 / ${stats.points} 个小点（弱 ${stats.weak}）` : ''}
         </p>
       </div>
 
-      <section className="card space-y-8 p-7">
+      <section className="card space-y-6 p-5 sm:space-y-8 sm:p-7">
         <div>
           <p className="text-sm font-semibold text-slate-800">面试官</p>
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -165,7 +165,7 @@ export default function InterviewSetupPage() {
                 type="button"
                 onClick={() => setFollowUpLimit(option)}
                 disabled={busy}
-                className={`rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
+                className={`rounded-xl px-2 py-2.5 text-[13px] font-medium transition-all sm:px-3 sm:text-sm ${
                   followUpLimit === option
                     ? 'bg-gradient-to-r from-primary-500 to-primary-600 text-white shadow-lg shadow-primary-500/25'
                     : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'

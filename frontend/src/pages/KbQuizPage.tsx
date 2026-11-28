@@ -115,7 +115,9 @@ export default function KbQuizPage() {
   }, [routeKbId])
 
   const refreshInsights = useCallback(async (targetKbId: number) => {
-    setStatsPhase('loading')
+    // 已经有数据就不再退回骨架：切库、答完一题都会走到这里，
+    // 每次都闪一次"加载中"会让整块面板看起来在不停重载。
+    setStatsPhase(previous => (previous === 'ready' ? 'ready' : 'loading'))
     const [nextStats, nextCoverage, nextWrong, nextSkills] = await Promise.all([
       quizApi.stats(targetKbId).catch(() => null),
       quizApi.coverage(targetKbId).catch(() => null),
@@ -279,7 +281,7 @@ export default function KbQuizPage() {
   const difficulty = item?.difficulty ? DIFFICULTY[item.difficulty] : null
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className="mx-auto max-w-5xl sm:px-6 sm:py-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold text-slate-900">练习</h1>

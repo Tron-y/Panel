@@ -136,6 +136,8 @@ export default function InterviewPage() {
   const questionBoxRef = useRef<HTMLDivElement | null>(null)
   const [questionOverflow, setQuestionOverflow] = useState(false)
   const disposedRef = useRef(false)
+  /** 正在跑的作答 SSE 流：离开页面要主动掐断，否则它会继续跑并把结果写进已卸载的组件 */
+  const pendingStreamRef = useRef<AbortController | null>(null)
 
   const speech = useInterviewerSpeech(sessionId)
 
@@ -180,6 +182,7 @@ export default function InterviewPage() {
     return () => {
       cancelled = true
       disposedRef.current = true
+      pendingStreamRef.current?.abort()
     }
   }, [sessionId])
 
@@ -329,6 +332,10 @@ export default function InterviewPage() {
 
     let failure: string | null = null
     let finished = false
+    // 一次只留一个流：重复提交（或上一条还没收尾）时先把旧的掐掉
+    const controller = new AbortController()
+    pendingStreamRef.current?.abort()
+    pendingStreamRef.current = controller
     try {
       await interviewApi.answerStream(sessionId, text, pendingTurn?.seq, (type, data) => {
         if (type === 'agent') {
@@ -356,7 +363,7 @@ export default function InterviewPage() {
         } else if (type === 'error') {
           failure = (data as { message?: string }).message || '提交失败'
         }
-      })
+      }, controller.signal)
       if (failure) {
         setError(failure)
         setDraft(text)
@@ -379,10 +386,20 @@ export default function InterviewPage() {
         void speech.speak({ turnSeq: last.seq, text: last.question })
       }
     } catch (err) {
+      // 主动中断（离开页面 / 被下一次提交顶掉）不是错误，别弹提示、别把草稿塞回去
+      if (controller.signal.aborted || disposedRef.current) {
+        return
+      }
       setError(err instanceof Error ? err.message : '提交失败')
       setDraft(text)
     } finally {
-      if (!disposedRef.current) {
+      // 只有"还是当前这条流"才收尾：被下一次提交顶掉的旧流不能把 busy 重置掉，
+      // 否则新流还在跑，按钮就已经可以再点了。
+      const stillActive = pendingStreamRef.current === controller
+      if (stillActive) {
+        pendingStreamRef.current = null
+      }
+      if (stillActive && !disposedRef.current) {
         setBusy(false)
         setHint(null)
       }
@@ -440,25 +457,28 @@ export default function InterviewPage() {
           字和人是同一列里的两个格子，所以「字压住头发」在结构上不可能发生。 */}
 
       {/* 顶栏 */}
-      <header className="absolute inset-x-0 top-0 z-20 flex h-14 items-center gap-3 px-8">
+      <header className="absolute inset-x-0 top-0 z-20 flex h-14 items-center gap-1.5 px-3 sm:gap-3 lg:px-8">
         <Link
           to={`/resumes/${session.resumeId}`}
-          className="flex items-center gap-1 rounded-lg px-1.5 py-1 text-[12.5px] text-slate-600 transition-colors hover:bg-white/60 hover:text-slate-900"
+          className="flex shrink-0 items-center gap-1 rounded-lg px-1.5 py-1 text-[12.5px] text-slate-600 transition-colors hover:bg-white/60 hover:text-slate-900"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
           退出
         </Link>
-        <span className="text-[13px] font-medium text-slate-700">模拟面试 · {persona.label}{persona.title}</span>
+        {/* 手机上这条标题一定放不下，把位置留给计时和按钮 */}
+        <span className="hidden truncate text-[13px] font-medium text-slate-700 sm:inline">
+          模拟面试 · {persona.label}{persona.title}
+        </span>
 
-        <div className="ml-3 flex items-center gap-1.5 rounded-full border border-rose-200/60 bg-white/55 px-2.5 py-1 backdrop-blur">
+        <div className="ml-1 flex shrink-0 items-center gap-1.5 rounded-full border border-rose-200/60 bg-white/55 px-2.5 py-1 backdrop-blur sm:ml-3">
           <span className={`h-1.5 w-1.5 rounded-full ${completed ? 'bg-slate-400' : 'bg-rose-500 animate-pulse'}`} />
           <span className="font-mono text-[11px] tabular-nums text-slate-600">
             {completed ? '已结束' : `面试中 ${formatClock(elapsed)}`}
           </span>
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
-          <span className="rounded-full border border-white/60 bg-white/45 px-2.5 py-1 text-[11px] text-slate-500 backdrop-blur">
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <span className="hidden rounded-full border border-white/60 bg-white/45 px-2.5 py-1 text-[11px] text-slate-500 backdrop-blur sm:inline-block">
             主问题 {answeredMains}/{session.questionCount}
           </span>
           <button
@@ -467,7 +487,8 @@ export default function InterviewPage() {
             className="flex items-center gap-1.5 rounded-full border border-white/60 bg-white/45 px-2.5 py-1 text-[11px] text-slate-600 backdrop-blur transition hover:bg-white/80"
           >
             <History className="h-3.5 w-3.5" />
-            记录 {answered.length}
+            <span className="hidden sm:inline">记录</span>
+            {answered.length}
           </button>
           <button
             type="button"
@@ -504,8 +525,8 @@ export default function InterviewPage() {
         {/* 题面：高度由这一题的字数决定。字号按字数分档，再给一个高度上限
             （超长题在自己的区域里滚，不去挤人像）。右缘给右上角的自己留出位置，
             窄屏也不会被摄像头浮窗压住。 */}
-        <div className="relative z-20 shrink-0 px-6 pt-[clamp(60px,12.5vh,116px)]">
-          <div className="mx-auto w-full max-w-[min(880px,calc(100vw-500px))] text-center">
+        <div className="relative z-20 shrink-0 px-4 pt-[8.75rem] sm:px-6 lg:pt-[clamp(60px,12.5vh,116px)]">
+          <div className="mx-auto w-full max-w-[min(880px,calc(100vw-2rem))] text-center lg:max-w-[min(880px,calc(100vw-500px))]">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400">
               {completed
                 ? '面试已结束'
@@ -572,7 +593,7 @@ export default function InterviewPage() {
           人像素材的肩膀在图片 84.2% 处就被截断了，必须靠底部出画 + 这条把它藏掉。 */}
       {!completed && (
         <div className="absolute inset-x-0 bottom-0 z-20">
-          <div className="mx-auto w-full max-w-[800px] px-5 pb-4 pt-2">
+          <div className="mx-auto w-full max-w-[800px] px-3 pb-3 pt-2 sm:px-5 sm:pb-4">
             <div className="rounded-2xl border border-white/70 bg-white/90 p-2 shadow-[0_-18px_50px_-30px_rgba(15,23,42,0.55)] backdrop-blur-md">
               <div className="flex items-end gap-2">
                 {/* 麦克风：按住说话，松手转文字。和空格走同一对 start/stop。 */}
@@ -725,8 +746,9 @@ export default function InterviewPage() {
         </div>
       )}
 
-      {/* 右上：自己的摄像头，下面挂一条说明，和真实线上面试一致 */}
-      <div className="absolute right-8 top-16 z-20 w-[190px]">
+      {/* 右上：自己的摄像头，下面挂一条说明，和真实线上面试一致。
+          窄屏缩到 88px 并贴边，题面从它下方开始，避免压住第一行字 */}
+      <div className="absolute right-3 top-[3.75rem] z-20 w-[88px] sm:right-4 sm:w-[120px] lg:right-8 lg:top-16 lg:w-[190px]">
         {cameraOn ? (
           <SelfCameraPiP enabled={cameraOn} />
         ) : (
@@ -738,7 +760,7 @@ export default function InterviewPage() {
             <span className="text-[11px]">打开摄像头</span>
           </button>
         )}
-        <div className="mt-1.5 flex items-center justify-center gap-1.5 rounded-full border border-white/60 bg-white/60 px-2 py-1 backdrop-blur">
+        <div className="mt-1.5 hidden items-center justify-center gap-1.5 rounded-full border border-white/60 bg-white/60 px-2 py-1 backdrop-blur lg:flex">
           <span className="text-[10px] text-slate-500">保持正对镜头</span>
         </div>
       </div>
@@ -762,7 +784,7 @@ export default function InterviewPage() {
             onClick={() => setTranscriptOpen(false)}
             className="flex-1 bg-slate-900/15 backdrop-blur-[2px]"
           />
-          <aside className="flex h-full w-[420px] flex-col border-l border-slate-200 bg-white/95 shadow-2xl backdrop-blur-xl">
+          <aside className="flex h-full w-full flex-col border-l border-slate-200 bg-white/95 shadow-2xl backdrop-blur-xl sm:w-[420px]">
             <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
               <h2 className="text-[13px] font-semibold text-slate-700">面试记录</h2>
               <button
@@ -788,7 +810,7 @@ export default function InterviewPage() {
       {/* 开场面：一次点击同时解决自动播放策略和摄像头授权 */}
       {!started && !completed && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-white/60 backdrop-blur-md">
-          <div className="w-full max-w-md rounded-3xl border border-white bg-white/90 p-9 text-center shadow-[0_30px_80px_-40px_rgba(15,23,42,0.5)]">
+          <div className="w-full max-w-md rounded-3xl border border-white bg-white/90 p-6 text-center shadow-[0_30px_80px_-40px_rgba(15,23,42,0.5)] sm:p-9">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-sm font-semibold text-white">
               AI
             </div>

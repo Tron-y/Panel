@@ -28,7 +28,12 @@ const BASE_SRC = '/interviewer/base.webp'
  * 人像顶边 = 题面底边 + 28px（`top-7`），这条间隙由布局保证，不靠测量。
  * 人像高度也因此随题面自动收放，脸会小一点，但绝不会被字盖住。
  */
-export const LIFTED_BOX = 'top-7 bottom-20 [@media(max-height:800px)]:bottom-16'
+/**
+ * 作答条在窄屏是两行输入 + 一行状态，比桌面高一截，所以底部让出的空间也要跟着加，
+ * 否则下巴会被作答条压住（作答条是半透明的，压住比完全遮挡更难看）。
+ */
+export const LIFTED_BOX =
+  'top-7 bottom-[8.5rem] sm:bottom-20 [@media(max-height:800px)]:bottom-16'
 
 /**
  * 完成态：作答条收起，人像落回底部并放大；压到画面外的下沿靠 overflow 裁掉。

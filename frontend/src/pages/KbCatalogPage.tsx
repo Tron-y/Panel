@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronRight,
   FileText,
   Folder,
@@ -59,6 +60,7 @@ function collectIds(nodes: KbCatalogNode[], acc: Set<number> = new Set()): Set<n
 
 export default function KbCatalogPage() {
   const { id } = useParams()
+  const location = useLocation()
   const kbId = Number(id)
   const [kb, setKb] = useState<KnowledgeBaseView | null>(null)
   const [tree, setTree] = useState<KbCatalogNode[]>([])
@@ -73,6 +75,16 @@ export default function KbCatalogPage() {
   const [loading, setLoading] = useState(true)
   const [itemsLoading, setItemsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /**
+   * 目录内容加载失败单独记一份。
+   *
+   * <p>和整页的 {@code error} 分开：目录树、知识库信息都已经加载好了，
+   * 只是某一个目录的条目请求失败（常见于刚好被删掉/权限变化），
+   * 这时候把整页换成错误页，等于让用户连左边的树都点不了。</p>
+   */
+  const [itemsError, setItemsError] = useState<string | null>(null)
+  /** 窄屏把目录树折起来：默认展开的话，要看条目内容得先划过一整棵树 */
+  const [treeOpen, setTreeOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [classifying, setClassifying] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -127,6 +139,26 @@ export default function KbCatalogPage() {
     }
   }, [kbId])
 
+  /**
+   * 深链 {@code ?node=<categoryId>} 的第二个入口。
+   *
+   * <p>首屏加载时上面那个 effect 已经处理过一次；但从刷题页点"查看知识点"回来时，
+   * 只是 query 变了、组件并没有重挂，kbId 也没变——不加这一段，深链只在硬刷新时生效。</p>
+   */
+  useEffect(() => {
+    if (tree.length === 0) return
+    const wanted = Number(new URLSearchParams(location.search).get('node') ?? '')
+    if (!Number.isFinite(wanted) || wanted <= 0) return
+    const focus = findNode(tree, wanted)
+    if (!focus) return
+    setSelectedId(focus.id)
+    setExpanded(previous => {
+      const next = new Set(previous)
+      findPath(tree, focus.id).forEach(node => next.add(node.id))
+      return next
+    })
+  }, [location.search, tree])
+
   // 题库库往往没有自己的知识树：列一下别的库，方便一键继承目录。
   useEffect(() => {
     let cancelled = false
@@ -149,6 +181,7 @@ export default function KbCatalogPage() {
     if (selectedId == null) return
     let cancelled = false
     setItemsLoading(true)
+    setItemsError(null)
     setGroups([])
     catalogApi
       .items(kbId, selectedId, tab, offset, PAGE_SIZE)
@@ -159,7 +192,7 @@ export default function KbCatalogPage() {
         setTotal(page.total)
       })
       .catch(err => {
-        if (!cancelled) setError(err instanceof Error ? err.message : '加载条目失败')
+        if (!cancelled) setItemsError(err instanceof Error ? err.message : '加载条目失败')
       })
       .finally(() => {
         if (!cancelled) setItemsLoading(false)
@@ -443,7 +476,7 @@ export default function KbCatalogPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             {kb.name}
           </Link>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">知识目录</h1>
+          <h1 className="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">知识目录</h1>
           <p className="mt-1 text-sm text-slate-500">
             按主题组织知识点 · {kb.documentCount} 篇文档 · {kb.chunkCount} 个切片
           </p>
@@ -608,10 +641,28 @@ export default function KbCatalogPage() {
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
         <aside className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:sticky lg:top-6">
-          <div className="px-2 pb-2 pt-1 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+          {/* 窄屏：一条可折叠的标题，点开才占地方 */}
+          <button
+            type="button"
+            onClick={() => setTreeOpen(open => !open)}
+            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 lg:hidden"
+            aria-expanded={treeOpen}
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Folder className="h-3.5 w-3.5 shrink-0 text-primary-500" />
+              <span className="truncate">{path.length > 0 ? path[path.length - 1].name : '目录'}</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1 text-[11px] text-slate-400">
+              {treeOpen ? '收起' : '展开'}
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${treeOpen ? 'rotate-180' : ''}`} />
+            </span>
+          </button>
+          <div className="hidden px-2 pb-2 pt-1 text-[11px] font-medium uppercase tracking-wider text-slate-400 lg:block">
             目录
           </div>
-          <div className="max-h-[calc(100vh-220px)] overflow-y-auto pr-1">
+          <div
+            className={`${treeOpen ? 'block' : 'hidden'} max-h-[50vh] overflow-y-auto pr-1 lg:block lg:max-h-[calc(100vh-220px)]`}
+          >
             <KbCategoryTree
               nodes={tree}
               kind={kb.kind}
@@ -711,7 +762,19 @@ export default function KbCatalogPage() {
             </div>
 
             <div className="mt-4">
-              {itemsLoading ? (
+              {itemsError ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-rose-200 bg-rose-50/40 py-14 text-center">
+                  <p className="text-sm font-medium text-rose-600">这个目录的内容没加载出来</p>
+                  <p className="mt-1 max-w-md px-6 text-xs text-rose-500/90">{itemsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setRefreshToken(token => token + 1)}
+                    className="mt-3 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+                  >
+                    重新加载
+                  </button>
+                </div>
+              ) : itemsLoading ? (
                 <div className="flex h-40 items-center justify-center text-xs text-slate-400">
                   <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
                   加载中…

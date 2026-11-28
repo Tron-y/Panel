@@ -93,16 +93,17 @@ export default function MarkdownResumeEditor({ resumeId, edits, onClose, onSaved
     }
   }, [draftKey, resumeId])
 
-  const persistDraft = useCallback(
+  const draftTimer = useRef<number | null>(null)
+  const latestDraft = useRef('')
+
+  /** 真正落盘（localStorage 是同步 IO，长文本每次按键都写会卡住输入） */
+  const flushDraft = useCallback(
     (next: string) => {
-      setValue(next)
       try {
         if (next === baseline) {
           window.localStorage.removeItem(draftKey)
-          setHasDraft(false)
         } else {
           window.localStorage.setItem(draftKey, next)
-          setHasDraft(true)
         }
       } catch {
         // 存不了就只是这次生效，不影响编辑
@@ -110,6 +111,35 @@ export default function MarkdownResumeEditor({ resumeId, edits, onClose, onSaved
     },
     [baseline, draftKey]
   )
+
+  const persistDraft = useCallback(
+    (next: string) => {
+      setValue(next)
+      latestDraft.current = next
+      setHasDraft(next !== baseline)
+      // 防抖 400ms：边打字边同步写 localStorage，一份长简历会明显掉帧，
+      // 而草稿本来就是"防意外关闭"，晚半秒完全够。
+      if (draftTimer.current != null) {
+        window.clearTimeout(draftTimer.current)
+      }
+      draftTimer.current = window.setTimeout(() => {
+        draftTimer.current = null
+        flushDraft(next)
+      }, 400)
+    },
+    [baseline, flushDraft]
+  )
+
+  // 卸载时把还没落盘的草稿补写一次，否则"打完字立刻切走"会丢
+  useEffect(() => {
+    return () => {
+      if (draftTimer.current != null) {
+        window.clearTimeout(draftTimer.current)
+        draftTimer.current = null
+        flushDraft(latestDraft.current)
+      }
+    }
+  }, [flushDraft])
 
   const changed = value !== baseline
   const charCount = value.length
@@ -133,6 +163,12 @@ export default function MarkdownResumeEditor({ resumeId, edits, onClose, onSaved
     try {
       // edits 为 undefined 时后端保留原有原位改动；传 {} 会被当成"清空"，别踩
       await resumeApi.saveContent(resumeId, text, undefined, edits, 'markdown')
+      // 先掐掉挂起的草稿写入：不然它 400ms 后会把刚保存的旧正文又写回 localStorage
+      if (draftTimer.current != null) {
+        window.clearTimeout(draftTimer.current)
+        draftTimer.current = null
+      }
+      latestDraft.current = text
       window.localStorage.removeItem(draftKey)
       setHasDraft(false)
       // 正文是 trim 过的，value 不跟着对齐的话保存后还会显示"已修改"
@@ -178,7 +214,7 @@ export default function MarkdownResumeEditor({ resumeId, edits, onClose, onSaved
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-slate-100 text-sm text-slate-400">
+      <div className="flex h-full items-center justify-center bg-slate-100 text-sm text-slate-400">
         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
         正在读取 Markdown 内容…
       </div>
@@ -187,7 +223,7 @@ export default function MarkdownResumeEditor({ resumeId, edits, onClose, onSaved
 
   if (error) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-slate-100">
+      <div className="flex h-full flex-col items-center justify-center gap-4 bg-slate-100">
         <p className="max-w-md text-center text-sm text-slate-600">{error}</p>
         <button type="button" onClick={onClose} className="btn-ghost border border-slate-200 text-slate-600">
           <ArrowLeft className="h-4 w-4" />
@@ -198,19 +234,19 @@ export default function MarkdownResumeEditor({ resumeId, edits, onClose, onSaved
   }
 
   return (
-    <div className="flex h-screen flex-col bg-slate-100">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-5">
+    <div className="flex h-full flex-col bg-slate-100">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-2 sm:gap-3 sm:px-5">
         <button
           type="button"
           onClick={onClose}
-          className="flex items-center gap-1 text-xs text-slate-400 transition-colors hover:text-slate-600"
+          className="flex shrink-0 items-center gap-1 text-xs text-slate-400 transition-colors hover:text-slate-600"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          原版排版
+          <span className="hidden sm:inline">原版排版</span>
         </button>
-        <span className="flex items-center gap-1.5 text-sm font-medium text-slate-800">
-          <FileCode2 className="h-4 w-4 text-slate-400" />
-          Markdown 内容稿
+        <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-slate-800">
+          <FileCode2 className="hidden h-4 w-4 shrink-0 text-slate-400 sm:block" />
+          <span className="truncate">Markdown 内容稿</span>
         </span>
         <span className="hidden rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 sm:inline">
           # 标题 · - 列表 · 随便写
@@ -222,8 +258,8 @@ export default function MarkdownResumeEditor({ resumeId, edits, onClose, onSaved
           <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-600">已修改</span>
         )}
 
-        <div className="ml-auto flex items-center gap-2">
-          <span className={`text-[11px] ${tooLong ? 'text-rose-600' : 'text-slate-400'}`}>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <span className={`hidden text-[11px] sm:inline ${tooLong ? 'text-rose-600' : 'text-slate-400'}`}>
             {charCount.toLocaleString()} / {MAX_CHARS.toLocaleString()} 字
           </span>
           {hasDraft && (
@@ -233,21 +269,22 @@ export default function MarkdownResumeEditor({ resumeId, edits, onClose, onSaved
                 persistDraft(baseline)
                 setNotice('已丢弃本机草稿，回到上次保存的内容')
               }}
-              className="btn-ghost border border-slate-200 text-slate-500"
+              className="btn-ghost border border-slate-200 px-2 text-slate-500 sm:px-4"
               title="丢掉本机草稿，回到服务器上的版本"
             >
               <Eraser className="h-4 w-4" />
-              丢弃草稿
+              <span className="hidden sm:inline">丢弃草稿</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => void save()}
             disabled={saving || !changed}
-            className="btn-primary disabled:opacity-60"
+            className="btn-primary px-3 disabled:opacity-60 sm:px-4"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            {saving ? '保存中…' : '保存并重新分析'}
+            <span className="sm:hidden">{saving ? '保存中' : '保存'}</span>
+            <span className="hidden sm:inline">{saving ? '保存中…' : '保存并重新分析'}</span>
           </button>
         </div>
       </header>
@@ -270,7 +307,7 @@ export default function MarkdownResumeEditor({ resumeId, edits, onClose, onSaved
           className="h-full min-h-[50vh] w-full resize-none border-0 bg-white px-6 py-5 font-mono text-[13px] leading-[1.8] text-slate-800 outline-none placeholder:text-slate-300"
         />
         <div className="h-full overflow-y-auto border-l border-slate-200 bg-slate-50 px-6 py-5">
-          <div className="mx-auto max-w-[760px] rounded-lg bg-white px-8 py-7 shadow-card">
+          <div className="mx-auto max-w-[760px] rounded-lg bg-white px-4 py-6 shadow-card sm:px-8 sm:py-7">
             {value.trim() ? (
               preview
             ) : (

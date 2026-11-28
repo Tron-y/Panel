@@ -75,9 +75,9 @@ export default function KnowledgeBaseListPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <div className="mb-8 flex items-end justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">知识库</h1>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3 sm:mb-8">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">知识库</h1>
           <p className="mt-1 text-sm text-slate-500">
             按库组织资料：题库用于出题，技术文档和岗位资料用于评分与候选人问答。
           </p>

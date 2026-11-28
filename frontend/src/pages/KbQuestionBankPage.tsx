@@ -214,7 +214,8 @@ export default function KbQuestionBankPage() {
   const activeBase = useMemo(() => bases.find(item => item.id === kbId) ?? null, [bases, kbId])
 
   return (
-    <div className="flex h-[calc(100vh-5rem)] flex-col gap-4">
+    // 窄屏高度要扣掉移动顶栏(56) + 上下留白，否则整页会比可视区高出一截、白横一条滚动条
+    <div className="flex h-[calc(100dvh-7.25rem)] flex-col gap-4 lg:h-[calc(100vh-5rem)]">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-900">
@@ -390,10 +391,27 @@ export default function KbQuestionBankPage() {
             </div>
           </section>
 
-          <aside className="hidden min-h-0 w-[420px] shrink-0 flex-col rounded-2xl border border-slate-200 bg-white shadow-sm lg:flex">
+          {/* 宽屏是右侧固定一栏；窄屏没有并排空间，选中后就变成盖住整页的详情层，
+              否则手机上点了题目什么也不会发生 */}
+          <aside
+            className={`${
+              selected ? 'flex' : 'hidden'
+            } fixed inset-0 z-40 min-h-0 w-full flex-col overflow-hidden bg-white shadow-2xl lg:static lg:z-auto lg:w-[420px] lg:shrink-0 lg:rounded-2xl lg:border lg:border-slate-200 lg:shadow-sm`}
+          >
             {selected ? (
               <>
                 <div className="border-b border-slate-100 p-4">
+                  <div className="mb-1 flex items-center justify-between gap-2 lg:hidden">
+                    <span className="text-[11px] font-medium text-slate-400">题目详情</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelected(null)}
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                      aria-label="关闭详情"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {difficultyMeta(selected.difficulty) && (
                       <span

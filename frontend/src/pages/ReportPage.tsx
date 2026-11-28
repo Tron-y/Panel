@@ -81,7 +81,7 @@ export default function ReportPage() {
 
   if (error) {
     return (
-      <div className="card mx-auto mt-16 max-w-lg p-10 text-center">
+      <div className="card mx-auto mt-8 max-w-lg p-6 text-center sm:mt-16 sm:p-10">
         <p className="text-sm text-rose-600">{error}</p>
         <Link to={`/interview/${sessionId}`} className="btn-ghost mt-5">
           回到面试
@@ -117,7 +117,7 @@ export default function ReportPage() {
         </Link>
       </div>
 
-      <section className="card mt-5 flex flex-wrap items-center gap-8 p-7">
+      <section className="card mt-5 flex flex-wrap items-center gap-5 p-5 sm:gap-8 sm:p-7">
         <ScoreRing score={overall} />
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold tracking-tight text-slate-900">面试报告</h1>

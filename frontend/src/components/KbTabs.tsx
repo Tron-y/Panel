@@ -16,14 +16,14 @@ const TABS: { key: KbTabKey; label: string; suffix: string }[] = [
 
 export default function KbTabs({ kbId, active }: { kbId: number; active: KbTabKey }) {
   return (
-    <nav className="mt-3 flex items-center gap-1 border-b border-slate-200">
+    <nav className="mt-3 flex items-center gap-0.5 overflow-x-auto border-b border-slate-200 sm:gap-1">
       {TABS.map(tab => {
         const isActive = tab.key === active
         return (
           <Link
             key={tab.key}
             to={`/kb/${kbId}${tab.suffix}`}
-            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition ${
+            className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition sm:px-4 ${
               isActive
                 ? 'border-primary-500 text-primary-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'

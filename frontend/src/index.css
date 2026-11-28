@@ -42,6 +42,15 @@ body {
     padding: 46px 50px;
   }
 
+  /* 手机上左右各留 50px 内边距，正文只剩 240px 宽，一行放不下几个字；
+     纸张比例在窄屏上本来也保不住，优先保证可读 */
+  @media (max-width: 640px) {
+    .paper {
+      padding: 26px 20px;
+      border-radius: 14px;
+    }
+  }
+
   .paper-block {
     @apply transition-colors duration-150;
   }

@@ -153,7 +153,7 @@ export default function StructuredEditor({ resumeId, reason, detail, missing, on
   }, [notice])
 
   return (
-    <div className="relative h-screen w-full overflow-hidden bg-white">
+    <div className="relative h-full w-full overflow-hidden bg-white">
       <iframe ref={frameRef} title="简历编辑器" src="/resume-editor.html?embed=1" className="h-full w-full border-0" />
 
       {reason && (
@@ -172,7 +172,7 @@ export default function StructuredEditor({ resumeId, reason, detail, missing, on
       )}
 
       {resumeId && !error && (
-        <div className="absolute bottom-6 left-6 z-10 flex items-center gap-3">
+        <div className="absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center gap-2 sm:inset-x-auto sm:bottom-6 sm:left-6 sm:gap-3">
           <button onClick={requestSave} disabled={saving} className="btn-primary shadow-card disabled:opacity-60">
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             {saving ? '保存中…' : '保存并重新分析'}

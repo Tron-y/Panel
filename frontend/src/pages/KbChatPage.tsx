@@ -115,7 +115,9 @@ export default function KbChatPage() {
 
   useEffect(() => {
     if (!streaming) return
-    const timer = window.setInterval(() => setNow(Date.now()), 200)
+    // 500ms 够让"已思考 x.x 秒"看起来在走字；200ms 是每秒 5 次整页重渲染，
+    // 而每次都要重排整段 Markdown，长对话下明显掉帧。
+    const timer = window.setInterval(() => setNow(Date.now()), 500)
     return () => window.clearInterval(timer)
   }, [streaming])
 
@@ -269,21 +271,22 @@ export default function KbChatPage() {
 
   if (booting) {
     return (
-      <div className="flex h-[calc(100vh-5rem)] items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <Loader2 className="h-5 w-5 animate-spin text-primary-500" />
       </div>
     )
   }
 
   return (
-    <div className="flex h-[calc(100vh-5rem)] flex-col gap-3">
+    <div className="flex flex-col gap-3 lg:h-[calc(100vh-5rem)]">
       {routeKbId > 0 && (
         <div className="shrink-0">
           <KbTabs kbId={routeKbId} active="chat" />
         </div>
       )}
-      <div className="flex min-h-0 flex-1 gap-4">
-        <aside className="flex w-[236px] shrink-0 flex-col gap-3">
+      {/* 窄屏：侧栏改成上下堆叠的一条，聊天区仍有足够高度；宽屏恢复左栏 + 对话 */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-4">
+        <aside className="flex shrink-0 flex-col gap-3 lg:w-[236px]">
           <div className="card p-3">
             <label htmlFor="kb-chat-kb" className="text-[11px] font-medium text-slate-400">
               知识库
@@ -313,7 +316,7 @@ export default function KbChatPage() {
           新对话
         </button>
 
-        <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="card flex max-h-[28vh] min-h-0 flex-col overflow-hidden lg:max-h-none lg:flex-1">
           <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
             <span className="text-[11px] font-medium text-slate-400">历史会话</span>
             <span className="text-[10.5px] text-slate-300">{sessions.length}</span>
@@ -361,7 +364,7 @@ export default function KbChatPage() {
         </div>
       </aside>
 
-      <section className="card flex min-w-0 flex-1 flex-col overflow-hidden">
+      <section className="card flex min-h-[58vh] min-w-0 flex-1 flex-col overflow-hidden lg:min-h-0">
         <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
           <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-[13.5px] font-semibold text-slate-800">

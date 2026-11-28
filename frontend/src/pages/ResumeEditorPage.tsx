@@ -327,7 +327,7 @@ export default function ResumeEditorPage() {
 
   if (mode === 'error') {
     return (
-      <div className="flex h-screen items-center justify-center bg-white">
+      <div className="flex h-full items-center justify-center bg-white">
         <div className="card max-w-sm p-8 text-center">
           <p className="text-sm text-slate-600">{error}</p>
           <Link to="/resumes" className="btn-ghost mt-4">
@@ -365,16 +365,18 @@ export default function ResumeEditorPage() {
   }
 
   return (
-    <div className="relative flex h-screen flex-col bg-slate-100">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-5">
+    // h-full 而不是 h-screen：宿主给的是精确高度（窄屏 100dvh，宽屏扣掉侧栏），
+    // h-screen 会按视口算，跟宿主错开一截就露白或裁掉一条
+    <div className="relative flex h-full flex-col bg-slate-100">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-2 sm:gap-3 sm:px-5">
         <Link
           to="/resumes"
-          className="flex items-center gap-1 text-xs text-slate-400 transition-colors hover:text-slate-600"
+          className="flex shrink-0 items-center gap-1 text-xs text-slate-400 transition-colors hover:text-slate-600"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          简历库
+          <span className="hidden sm:inline">简历库</span>
         </Link>
-        <span className="truncate text-sm font-medium text-slate-800">{displayName || `简历 #${numericId}`}</span>
+        <span className="min-w-0 truncate text-sm font-medium text-slate-800">{displayName || `简历 #${numericId}`}</span>
         <span className="hidden rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 sm:inline">
           点一块就能整块改
         </span>
@@ -384,25 +386,25 @@ export default function ResumeEditorPage() {
           </span>
         )}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setMdOpen(true)}
-            className="btn-ghost border border-slate-200 text-slate-600"
+            className="btn-ghost border border-slate-200 px-2 text-slate-600 sm:px-4"
             title="按 Markdown 改内容：不动原版版面，导出 PDF 仍按原版算"
           >
             <FileCode2 className="h-4 w-4" />
-            Markdown
+            <span className="hidden sm:inline">Markdown</span>
           </button>
           <div className="relative">
             <button
               type="button"
               onClick={() => setLayoutOpen(open => !open)}
-              className="btn-ghost border border-slate-200 text-slate-600"
+              className="btn-ghost border border-slate-200 px-2 text-slate-600 sm:px-4"
               title="间隔条样式（全局）"
             >
               <Palette className="h-4 w-4" />
-              版式
+              <span className="hidden sm:inline">版式</span>
             </button>
             {layoutOpen && (
               <>
@@ -496,10 +498,10 @@ export default function ResumeEditorPage() {
             <button
               type="button"
               onClick={() => handleEditsChange({})}
-              className="btn-ghost border border-slate-200 text-slate-500"
+              className="btn-ghost border border-slate-200 px-2 text-slate-500 sm:px-4"
             >
               <RotateCcw className="h-4 w-4" />
-              还原
+              <span className="hidden sm:inline">还原</span>
             </button>
           )}
           {mode === 'pdf' && (
@@ -508,24 +510,30 @@ export default function ResumeEditorPage() {
               onClick={() => void exportPdf()}
               disabled={saving}
               title="导出保留原版版面、已含你修改的 PDF"
-              className="btn-ghost border border-slate-200 text-slate-600 disabled:opacity-60"
+              className="btn-ghost border border-slate-200 px-2 text-slate-600 disabled:opacity-60 sm:px-4"
             >
               <Download className="h-4 w-4" />
-              导出 PDF
+              <span className="hidden sm:inline">导出 PDF</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => void reanalyze()}
             disabled={saving}
-            className="btn-ghost border border-slate-200 text-slate-600 disabled:opacity-60"
+            className="btn-ghost border border-slate-200 px-2 text-slate-600 disabled:opacity-60 sm:px-4"
           >
             <RefreshCw className={`h-4 w-4 ${saving ? 'animate-spin' : ''}`} />
-            重新分析
+            <span className="hidden sm:inline">重新分析</span>
           </button>
-          <button type="button" onClick={() => void saveAndReanalyze()} disabled={saving} className="btn-primary">
+          <button
+            type="button"
+            onClick={() => void saveAndReanalyze()}
+            disabled={saving}
+            className="btn-primary px-3 sm:px-4"
+          >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            {saving ? '保存中…' : '保存并重新分析'}
+            <span className="sm:hidden">{saving ? '保存中' : '保存'}</span>
+            <span className="hidden sm:inline">{saving ? '保存中…' : '保存并重新分析'}</span>
           </button>
         </div>
       </header>

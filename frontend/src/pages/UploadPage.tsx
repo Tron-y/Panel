@@ -121,12 +121,12 @@ export default function UploadPage() {
     (active !== null && (active.status === 'PENDING' || active.status === 'PARSING' || active.status === 'ANALYZING'))
 
   return (
-    <div className="mx-auto max-w-3xl pt-16">
-      <div className="mb-12 text-center">
-        <h1 className="mb-4 text-4xl font-bold tracking-tight text-slate-900 md:text-5xl">
+    <div className="mx-auto max-w-3xl pt-6 sm:pt-16">
+      <div className="mb-8 text-center sm:mb-12">
+        <h1 className="mb-3 text-2xl font-bold tracking-tight text-slate-900 sm:mb-4 sm:text-4xl md:text-5xl">
           开始您的 AI 模拟面试
         </h1>
-        <p className="text-lg text-slate-500">上传 PDF 或 Word 简历，AI 将为您定制专属面试方案</p>
+        <p className="text-sm text-slate-500 sm:text-lg">上传 PDF 或 Word 简历，AI 将为您定制专属面试方案</p>
       </div>
 
       <div className="rounded-2xl bg-gradient-to-r from-indigo-200 via-purple-200 to-indigo-200 p-[2px] shadow-card">
@@ -145,23 +145,23 @@ export default function UploadPage() {
             }
           }}
           onClick={() => inputRef.current?.click()}
-          className={`cursor-pointer rounded-[14px] bg-white p-12 transition-transform duration-300 ${
+          className={`cursor-pointer rounded-[14px] bg-white p-6 transition-transform duration-300 sm:p-12 ${
             dragging ? 'scale-[1.01]' : ''
           }`}
         >
           <div className="text-center">
             <div
-              className={`mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-2xl transition-colors ${
+              className={`mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl transition-colors sm:mb-5 sm:h-20 sm:w-20 ${
                 dragging ? 'bg-primary-100 text-primary-600' : 'bg-slate-100 text-slate-400'
               }`}
             >
-              <Upload className="h-10 w-10" />
+              <Upload className="h-8 w-8 sm:h-10 sm:w-10" />
             </div>
-            <h3 className="mb-2 text-xl font-semibold text-slate-900">点击或拖拽文件至此处</h3>
-            <p className="mb-6 text-slate-400">支持 PDF / DOCX / MD / TXT（最大 10MB）</p>
+            <h3 className="mb-2 text-lg font-semibold text-slate-900 sm:text-xl">点击或拖拽文件至此处</h3>
+            <p className="mb-5 text-sm text-slate-400 sm:mb-6 sm:text-base">支持 PDF / DOCX / MD / TXT（最大 10MB）</p>
             <button
               type="button"
-              className="btn-primary px-8 py-3.5 text-base"
+              className="btn-primary px-6 py-3 text-sm sm:px-8 sm:py-3.5 sm:text-base"
               onClick={event => {
                 event.stopPropagation()
                 inputRef.current?.click()

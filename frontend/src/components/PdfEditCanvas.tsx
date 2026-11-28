@@ -380,7 +380,9 @@ const PdfEditCanvas = forwardRef<PdfEditSurfaceHandle, Props>(function PdfEditCa
       return
     }
     const fit = () => {
-      const available = element.clientWidth - 96
+      // 两侧留白只在宽屏有意义：窄屏扣 96px 会把纸压到 0.5 的下限，白丢一块可读宽度
+      const gutter = element.clientWidth < 640 ? 24 : 96
+      const available = element.clientWidth - gutter
       if (available > 0) {
         setZoom(Math.min(1.8, Math.max(0.5, available / baseWidth)))
       }

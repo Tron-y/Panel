@@ -92,7 +92,12 @@ export default function ResumePage() {
         if (cancelled) {
           return
         }
-        setAnalysis(view)
+        // createdAt 没变就是同一份分析：别换对象引用。
+        // 这里每 2 秒轮询一次，换引用会让整页（逐字锚点的稿纸 + 批注卡）
+        // 白重排一次，看起来像页面在抖。
+        setAnalysis(previous =>
+          previous && previous.createdAt === view.createdAt ? previous : view
+        )
         setError(null)
       } catch (err) {
         if (cancelled) {
@@ -417,8 +422,10 @@ export default function ResumePage() {
   const showingOriginal = viewMode === 'original' && preview?.available === true
 
   return (
-    <div className="-mx-10 -mt-10 pb-16">
-      <header className="sticky top-0 z-50 border-b border-slate-100 bg-white px-10 py-4">
+    // 负边距抵消的是 AppLayout 的内边距：这页要通栏，所以两边的数值必须一一对应
+    <div className="-mx-4 -mt-5 pb-16 sm:-mx-6 lg:-mx-10 lg:-mt-10">
+      {/* 窄屏顶上是固定的一根导航条（h-14），sticky 要贴在它下面，否则会被压在后面 */}
+      <header className="sticky top-14 z-40 border-b border-slate-100 bg-white px-4 py-3 sm:px-6 sm:py-4 lg:top-0 lg:px-10">
         <div className="flex flex-wrap items-center gap-4">
           <Link
             to="/resumes"
@@ -500,7 +507,7 @@ export default function ResumePage() {
         </div>
       </header>
 
-      <div ref={containerRef} className="relative mx-auto max-w-[1240px] px-10 pt-6">
+      <div ref={containerRef} className="relative mx-auto max-w-[1240px] px-4 pt-6 sm:px-6 lg:px-10">
         <svg className="pointer-events-none absolute inset-0 hidden h-full w-full xl:block" aria-hidden>
           {connectors.map(connector => (
             <g key={connector.id}>

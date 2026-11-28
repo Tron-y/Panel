@@ -99,6 +99,12 @@ export default function ResumeListPage() {
     }
     const timer = window.setInterval(() => {
       pollCount.current += 1
+      // 到上限必须自己把定时器停掉：workingCount 不变时这个 effect 不会重跑，
+      // 只在 effect 入口判一次上限的话，卡在 PARSING 的简历会让页面永久每 3 秒打接口。
+      if (pollCount.current >= 40) {
+        window.clearInterval(timer)
+        return
+      }
       loadList().catch(() => null)
     }, 3000)
     return () => window.clearInterval(timer)
@@ -173,14 +179,14 @@ export default function ResumeListPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <div className="mb-8 flex items-end justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">简历库</h1>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3 sm:mb-8">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">简历库</h1>
           <p className="mt-1 text-sm text-slate-500">
             选一份简历看逐条批注，或者直接进编辑器改排版、改措辞。删除只做软删，随时可撤销。
           </p>
         </div>
-        <Link to="/" className="btn-primary">
+        <Link to="/" className="btn-primary shrink-0">
           <Plus className="h-4 w-4" />
           上传新简历
         </Link>

@@ -29,8 +29,8 @@ export default function HistoryPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">面试记录</h1>
+      <div className="mb-5 sm:mb-8">
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">面试记录</h1>
         <p className="mt-1 text-sm text-slate-500">每一场都保存了逐题评分与证据，点开可以回看。</p>
       </div>
 
@@ -56,12 +56,12 @@ export default function HistoryPage() {
               <button
                 key={item.id}
                 onClick={() => navigate(done ? `/interview/${item.id}/report` : `/interview/${item.id}`)}
-                className={`flex w-full items-center gap-5 px-6 py-4 text-left transition-colors hover:bg-slate-50 ${
+                className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 sm:gap-5 sm:px-6 sm:py-4 ${
                   index > 0 ? 'border-t border-slate-50' : ''
                 }`}
               >
-                <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl bg-slate-50">
-                  <span className={`text-lg font-bold ${scoreTone(item.overallScore)}`}>
+                <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-slate-50 sm:h-14 sm:w-14">
+                  <span className={`text-base font-bold sm:text-lg ${scoreTone(item.overallScore)}`}>
                     {item.overallScore ?? '—'}
                   </span>
                   <span className="text-[10px] text-slate-400">{scoreLabel(item.overallScore)}</span>
@@ -76,8 +76,12 @@ export default function HistoryPage() {
                   <p className="mt-1 truncate text-xs text-slate-500">
                     {item.summary || `${item.questionCount} 个主问题 · 每个最多追问 ${item.followUpLimit} 次`}
                   </p>
+                  {/* 窄屏把时间和题量并到正文下方，右侧那一列撑不下 */}
+                  <p className="mt-1 text-[11px] text-slate-400 sm:hidden">
+                    {formatDate(item.createdAt)} · {item.questionCount} 题 / 追问 {item.followUpLimit}
+                  </p>
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="hidden shrink-0 text-right sm:block">
                   <p className="text-xs text-slate-400">{formatDate(item.createdAt)}</p>
                   <p className="mt-0.5 text-[11px] text-slate-300">
                     {item.questionCount} 题 / 追问 {item.followUpLimit}

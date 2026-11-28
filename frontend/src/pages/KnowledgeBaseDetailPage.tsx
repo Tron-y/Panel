@@ -249,7 +249,7 @@ export default function KnowledgeBaseDetailPage() {
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{kb.name}</h1>
+            <h1 className="min-w-0 break-words text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{kb.name}</h1>
             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
               {kb.code}
             </span>
