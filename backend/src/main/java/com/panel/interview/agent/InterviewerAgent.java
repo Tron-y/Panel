@@ -5,6 +5,7 @@ import com.panel.ai.domain.ContextSegment;
 import com.panel.interview.agent.model.InterviewPlan;
 import com.panel.interview.agent.model.QuestionDraft;
 import com.panel.interview.domain.model.InterviewTurn;
+import com.panel.shared.error.BusinessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -109,6 +110,10 @@ public class InterviewerAgent {
                 check(draft, plan, covered);
                 return draft;
             } catch (RuntimeException ex) {
+                if (isProviderFailure(ex)) {
+                    log.warn("Interviewer 出题调用失败（服务商侧，不是内容不合规），直接降级兜底题：{}", ex.getMessage());
+                    return fallback(available.get(0));
+                }
                 violation = ex.getMessage();
                 log.warn("Interviewer 第 {} 次出题被拒：{}", attempt, violation);
             }
@@ -145,6 +150,11 @@ public class InterviewerAgent {
                 return new QuestionDraft(draft.question(), "FOLLOW_UP", point.difficulty(), point.id(),
                         draft.intent(), List.of());
             } catch (RuntimeException ex) {
+                if (isProviderFailure(ex)) {
+                    log.warn("Interviewer 追问调用失败（服务商侧），直接降级兜底追问：{}", ex.getMessage());
+                    return new QuestionDraft(FOLLOW_UP_FALLBACK, "FOLLOW_UP", point.difficulty(), point.id(),
+                            "追问失败兜底：逼候选人给一个具体例子", List.of());
+                }
                 violation = ex.getMessage();
                 log.warn("Interviewer 第 {} 次追问被拒：{}", attempt, violation);
             }
@@ -152,6 +162,16 @@ public class InterviewerAgent {
         log.warn("Interviewer 连续 {} 次追问失败，降级为固定兜底追问", MAX_ATTEMPTS);
         return new QuestionDraft(FOLLOW_UP_FALLBACK, "FOLLOW_UP", point.difficulty(), point.id(),
                 "追问失败兜底：逼候选人给一个具体例子", List.of());
+    }
+
+    /**
+     * 服务商侧的失败（限流 / 超时 / 额度 / 网络）不是"模型没按格式输出"。
+     *
+     * <p>原来两者走同一条重试路径：把 {@code 429 Too Many Requests} 的文案当成
+     * "上一次输出被拒绝"喂回模型，既污染下一次请求，又在限流时立刻再撞两次墙。</p>
+     */
+    private static boolean isProviderFailure(Throwable ex) {
+        return ex instanceof BusinessException;
     }
 
     private QuestionDraft parse(String instruction, String context, String violation) {

@@ -45,6 +45,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * 面试编排：唯一知道"下一步该谁动"的地方。
@@ -85,6 +87,15 @@ public class InterviewService {
      * 一段十几分钟口述的量，正常语音转写远达不到。</p>
      */
     private static final int MAX_ANSWER_CHARS = 4_000;
+
+    /**
+     * 单次评分的等待预算（毫秒）。
+     *
+     * <p>技术评委与表达评委并行跑，两个都要等；原来是无参 {@code get()}，
+     * 模型一卡就一路挂到网关超时，前端只能转圈。35 秒足够覆盖正常 3~8 秒的评分，
+     * 又能保证"一题最多让人等这么久"。</p>
+     */
+    private static final long JUDGE_WAIT_MILLIS = 35_000;
 
     /** 第 1 题固定是自我介绍：真实面试都这么开场，也给后面的追问一个入口。 */
     private static final String OPENING_QUESTION =
@@ -375,14 +386,21 @@ public class InterviewService {
     private AnswerResult recover(InterviewSession session, List<InterviewTurn> all, InterviewTurn answered,
                                  InterviewFlowPolicy.Step step) {
         if (step == InterviewFlowPolicy.Step.FINISH) {
+            // 模型收尾失败也必须留下一份报告：report_json 为 null 时，报告接口对这场面试
+            // 永远返回 409，而且没有重生成入口——用户答完十几题，最后什么都拿不到。
+            // 这里用同一份逐题分数生成规则报告，宁可"机械"也不能空着。
+            int overall = clampScore(overallScore(all));
+            String reportJson = write(new ReportPayload(
+                    ReportAgent.ruleBasedFor(all), overall, planOrEmpty(session).fit()));
             tx.executeWithoutResult(status -> {
                 InterviewSession fresh = sessions.findById(session.getId())
                         .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-                fresh.markCompleted(null, session.getOverallScore());
+                requireStillOpen(fresh);
+                fresh.markCompleted(reportJson, overall);
                 sessions.save(fresh);
             });
             return new AnswerResult(toView(answered), null, InterviewStatus.COMPLETED,
-                    session.getOverallScore(), null);
+                    overall, read(reportJson));
         }
         InterviewTurn next;
         try {
@@ -487,10 +505,15 @@ public class InterviewService {
                                        String followUps, String kind, Integer parentSeq, int depth) {
         int seq = nextSeq(all);
         InterviewTurn saved = tx.execute(status -> {
-            InterviewTurn turn = turns.save(InterviewTurn.ask(session.getId(), seq, pointId, skill, difficulty,
-                    question, intent, followUps, kind, parentSeq, depth));
             InterviewSession fresh = sessions.findById(session.getId())
                     .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+            // 必须在这里重新判一次状态：上一段模型调用要跑 30~60 秒，
+            // 这期间用户可能已经放弃、或定时任务已经收尾。原来的写法重新读出来再
+            // markInProgress，读到的永远是最新版本，@Version 压根不会冲突——
+            // 结果就是"已结束"的面试被静默改回"进行中"，报告接口继续 409。
+            requireStillOpen(fresh);
+            InterviewTurn turn = turns.save(InterviewTurn.ask(session.getId(), seq, pointId, skill, difficulty,
+                    question, intent, followUps, kind, parentSeq, depth));
             fresh.markInProgress(seq);
             sessions.save(fresh);
             return turn;
@@ -501,8 +524,28 @@ public class InterviewService {
         return saved;
     }
 
+    /** 收尾（完成/放弃/失败）之后不允许再推进；乐观锁挡不住"重读再写"这种模式。 */
+    private static void requireStillOpen(InterviewSession session) {
+        if (session.isSettled()) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "这场面试已经结束了（可能中途被放弃，或另一个窗口已经收尾）。"
+                    + "刷新页面查看最新结果，不必再答这一题。");
+        }
+    }
+
     private static int nextSeq(List<InterviewTurn> all) {
         return all.stream().mapToInt(InterviewTurn::getSeq).max().orElse(0) + 1;
+    }
+
+    /** 总分：不含开场自我介绍（热场题不构成技术评价）。正常收尾和降级收尾共用这一份口径。 */
+    private static int overallScore(List<InterviewTurn> all) {
+        return (int) Math.round(all.stream()
+                .filter(t -> !KIND_OPENING.equals(t.getKind()))
+                .map(InterviewTurn::getFinalScore)
+                .filter(Objects::nonNull)
+                .mapToInt(Integer::intValue)
+                .average()
+                .orElse(0));
     }
 
     private AnswerResult finishSession(InterviewSession session, List<InterviewTurn> all, InterviewTurn last,
@@ -522,17 +565,12 @@ public class InterviewService {
                 : new InterviewReportData(streamedSummary, produced.strengths(),
                         produced.improvements(), produced.skillScores());
         // 开场自我介绍只用来起话头，分数不参与总分，免得被"表达分"拉低技术评价
-        int overall = (int) Math.round(all.stream()
-                .filter(t -> !KIND_OPENING.equals(t.getKind()))
-                .map(InterviewTurn::getFinalScore)
-                .filter(Objects::nonNull)
-                .mapToInt(Integer::intValue)
-                .average()
-                .orElse(0));
+        int overall = overallScore(all);
         String reportJson = write(new ReportPayload(data, clampScore(overall), planOrEmpty(session).fit()));
         tx.executeWithoutResult(status -> {
             InterviewSession fresh = sessions.findById(session.getId())
                     .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+            requireStillOpen(fresh);
             fresh.markCompleted(reportJson, clampScore(overall));
             sessions.save(fresh);
         });
@@ -613,7 +651,15 @@ public class InterviewService {
 
     private static TurnEvaluation await(Future<TurnEvaluation> future) {
         try {
-            return future.get();
+            return future.get(JUDGE_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException timeout) {
+            // 没有预算的时候，模型卡住会让整轮一直等到网关自己超时（60s 甚至更久），
+            // 用户只看到页面转圈，而且这一题的认领还占着，重答是 409。
+            // 现在主动放弃这一次：抛出后 answer() 会把认领还回去，用户可以原样重答。
+            future.cancel(true);
+            throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE,
+                    "评分超时：模型 " + (JUDGE_WAIT_MILLIS / 1000) + " 秒内没有返回结果，"
+                    + "这道题的作答已释放，请重新提交一次（不会重复计分）。");
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("evaluation interrupted", ex);
@@ -626,15 +672,20 @@ public class InterviewService {
         }
     }
 
-    private TurnEvaluation awaitOrNull(Future<TurnEvaluation> future) {
+    private static TurnEvaluation awaitOrNull(Future<TurnEvaluation> future) {
         try {
-            return future.get();
+            return future.get(JUDGE_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException timeout) {
+            // 表达评委只丢一个视角，不拖垮这一轮：超时就当它没参与
+            future.cancel(true);
+            log.warn("表达评委超时（{}ms），本轮按技术评委单独计分", JUDGE_WAIT_MILLIS);
+            return null;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             return null;
         } catch (ExecutionException ex) {
             Throwable cause = ex.getCause() == null ? ex : ex.getCause();
-            log.warn("ExpressionJudge 失败，本题只保留技术评委：{}", cause.getMessage());
+            log.warn("表达评委失败，本轮按技术评委单独计分：{}", cause.toString());
             return null;
         }
     }

@@ -102,14 +102,26 @@ public class ReportAgent {
                     .append("得分：").append(turn.getFinalScore()).append('\n')
                     .append("评语：").append(turn.getFeedback()).append("\n\n");
         }
-        String raw = agentCall.structuredJson(InterviewAgentRole.REPORT, INSTRUCTION,
-                List.of(new ContextSegment("report", "report", context.toString()))).content();
+        // 模型调用必须和解析放在同一个 try 里：它抛异常时（限流/超时/额度）原来会直接穿出去，
+        // 于是"降级成规则报告"这条兜底只在 JSON 解析失败时才生效，等于没兜底。
         try {
+            String raw = agentCall.structuredJson(InterviewAgentRole.REPORT, INSTRUCTION,
+                    List.of(new ContextSegment("report", "report", context.toString()))).content();
             return AgentJson.parse(objectMapper, raw, InterviewReportData.class, "Report");
         } catch (RuntimeException ex) {
-            log.warn("ReportAgent output unparsable, degrading to rule-based report: {}", ex.toString());
+            log.warn("ReportAgent 调用或解析失败，降级为规则报告：{}", ex.toString());
             return fallback(turns);
         }
+    }
+
+    /**
+     * 规则报告（只依赖库里已有的逐题分数）。
+     *
+     * <p>收尾流程在模型失败时也要写一份进库，否则 {@code report_json} 为空，
+     * 报告接口会对这场面试永远返回 409，用户答完十几题却什么都拿不到。</p>
+     */
+    public static InterviewReportData ruleBasedFor(List<InterviewTurn> turns) {
+        return fallback(turns);
     }
 
     /** 规则报告：只用库里已有的逐题分数，不编造任何新信息。 */

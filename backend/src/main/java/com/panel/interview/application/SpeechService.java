@@ -9,6 +9,7 @@ import com.panel.interview.domain.model.SpeechAsset;
 import com.panel.interview.domain.repository.InterviewSessionRepository;
 import com.panel.interview.domain.repository.InterviewTurnRepository;
 import com.panel.interview.domain.repository.SpeechAssetRepository;
+import com.panel.shared.security.CurrentActor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -57,9 +58,20 @@ public class SpeechService {
         this.properties = properties;
     }
 
-    /** 朗读某一轮的问题。seq 不存在时返回空。 */
-    public Optional<SpeechAudio> forTurn(Long sessionId, int seq) {
-        InterviewSession session = sessions.findById(sessionId).orElse(null);
+    /**
+     * 朗读某一轮的问题。seq 不存在时返回空。
+     *
+     * <p>会话归属必须在这里判：控制器只校验了「有这个权限」，
+     * 没有校验「这场面试是不是你的」。缺了这段，任何人拿别人的 sessionId
+     * 就能让系统把别人的题目念出来——声音是次要的，题目文本本身就是简历内容。</p>
+     *
+     * <p>别人的会话一律按"不存在"处理（返回空 → 控制器 204），
+     * 不区分"无权限"和"没有这道题"，免得被用来探测场次是否存在。</p>
+     */
+    public Optional<SpeechAudio> forTurn(CurrentActor actor, Long sessionId, int seq) {
+        InterviewSession session = sessions.findById(sessionId)
+                .filter(found -> ResumeAccessGuard.visible(found.getOwnerUserId(), actor))
+                .orElse(null);
         if (session == null) {
             return Optional.empty();
         }
@@ -70,9 +82,11 @@ public class SpeechService {
         return resolve(turn.getQuestion(), personaOf(session));
     }
 
-    /** 固定话术：开场白或承接语。 */
-    public Optional<SpeechAudio> forCanned(Long sessionId, String key) {
-        InterviewSession session = sessions.findById(sessionId).orElse(null);
+    /** 固定话术：开场白或承接语。归属校验同 {@link #forTurn}。 */
+    public Optional<SpeechAudio> forCanned(CurrentActor actor, Long sessionId, String key) {
+        InterviewSession session = sessions.findById(sessionId)
+                .filter(found -> ResumeAccessGuard.visible(found.getOwnerUserId(), actor))
+                .orElse(null);
         if (session == null) {
             return Optional.empty();
         }

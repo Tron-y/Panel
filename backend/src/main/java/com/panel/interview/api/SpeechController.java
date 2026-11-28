@@ -42,10 +42,10 @@ public class SpeechController {
     public ResponseEntity<byte[]> speech(@PathVariable Long id,
                                          @RequestParam(required = false) Integer turnSeq,
                                          @RequestParam(required = false) String canned) {
-        require("interview:read");
+        CurrentActor actor = require("interview:read");
         Optional<SpeechService.SpeechAudio> audio = turnSeq != null
-                ? speech.forTurn(id, turnSeq)
-                : speech.forCanned(id, canned == null || canned.isBlank()
+                ? speech.forTurn(actor, id, turnSeq)
+                : speech.forCanned(actor, id, canned == null || canned.isBlank()
                         ? SpeechService.CANNED_OPENING : canned);
         if (audio.isEmpty()) {
             // 204 而不是 500：前端据此静音降级，不该弹错误
@@ -58,10 +58,12 @@ public class SpeechController {
                 .body(value.content());
     }
 
-    private void require(String permission) {
+    /** 校验权限并返回当前身份：下面按会话归属过滤时还要用它。 */
+    private CurrentActor require(String permission) {
         CurrentActor actor = actors.requireCurrent();
         if (!actor.hasPermission(permission)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
+        return actor;
     }
 }

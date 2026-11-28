@@ -135,11 +135,11 @@ public class ResumeAnalysisService {
                 if (isDuplicate(views, point.quote())) {
                     continue;
                 }
-                Anchor anchor = resolve(blocks, point.quote(), draft.blockIds());
-                if (anchor == null) {
+                AnchorMatch match = resolve(blocks, point.quote(), draft.blockIds());
+                if (!match.located()) {
                     anchorMisses++;
                 }
-                views.add(new PointView("p" + (++pointSeq), point.title(), point.quote(), anchor,
+                views.add(new PointView("p" + (++pointSeq), point.title(), point.quote(), match.anchor(),
                         point.level(), point.comment(), point.improvements(), point.questions(),
                         focusOf(point.comment(), text)));
             }
@@ -321,10 +321,14 @@ public class ResumeAnalysisService {
     /**
      * 在模块的块里定位引用原文。
      *
-     * <p>阶梯式降级：精确匹配 → 归一化匹配 → 段落级兜底。第三步保证批注永远有落点，
-     * 只是高亮范围从"一句"退化成"整段"。</p>
+     * <p>阶梯式降级：精确匹配 → 归一化匹配 → 同模块内最相似的块。</p>
+     *
+     * <p>返回值带 {@code located} 标记，是因为原来第三步"永远能给出一个落点"：
+     * 无论找没找到都返回一个非空 Anchor，于是调用方的 {@code anchorMisses++}
+     * 永远不会执行、{@code >30% 告警} 也永远不会触发——定位质量再差，监控都是 0。
+     * 现在把"猜的"和"定位到的"分开：落点照样给（前端不至于崩），但要能被统计。</p>
      */
-    private static Anchor resolve(List<Block> blocks, String quote, List<String> moduleBlockIds) {
+    private static AnchorMatch resolve(List<Block> blocks, String quote, List<String> moduleBlockIds) {
         List<Block> scoped = moduleBlockIds.isEmpty()
                 ? blocks
                 : blocks.stream().filter(b -> moduleBlockIds.contains(b.id())).toList();
@@ -334,17 +338,47 @@ public class ResumeAnalysisService {
                 // quote 是 10-60 字的锚点，经常停在半个词上；定位到之后把区间扩到整句，
                 // 文本视图里的 mark 才和原版视图里的高亮是同一段话
                 int[] span = SentenceSpan.bounds(block.text(), index, index + quote.length());
-                return new Anchor(block.id(), span[0], span[1]);
+                return new AnchorMatch(new Anchor(block.id(), span[0], span[1]), true);
             }
         }
         String normalizedQuote = ResumeMarkdownRenderer.normalize(quote);
         for (Block block : scoped) {
             if (block.text().replaceAll("\\s+", "").contains(normalizedQuote)) {
-                return new Anchor(block.id(), 0, Math.min(block.text().length(), quote.length() + 20));
+                return new AnchorMatch(
+                        new Anchor(block.id(), 0, Math.min(block.text().length(), quote.length() + 20)), true);
             }
         }
-        Block fallback = scoped.isEmpty() ? blocks.get(0) : scoped.get(0);
-        return new Anchor(fallback.id(), 0, Math.min(fallback.text().length(), 40));
+        // 前两步都没命中：尽量挑一个最像的块，而不是无脑挂在模块第一段
+        Block best = null;
+        int bestScore = -1;
+        for (Block block : scoped) {
+            int score = overlapScore(block.text(), quote);
+            if (score > bestScore) {
+                bestScore = score;
+                best = block;
+            }
+        }
+        Block fallback = best != null ? best : (scoped.isEmpty() ? blocks.get(0) : scoped.get(0));
+        return new AnchorMatch(
+                new Anchor(fallback.id(), 0, Math.min(fallback.text().length(), Math.max(quote.length(), 40))), false);
+    }
+
+    /** 二元组重合度：粗但便宜，只用来在"没定位到"时挑个最像的块。 */
+    private static int overlapScore(String blockText, String quote) {
+        if (quote.length() < 2) {
+            return 0;
+        }
+        int hits = 0;
+        for (int i = 0; i + 1 < quote.length(); i++) {
+            if (blockText.contains(quote.substring(i, i + 2))) {
+                hits++;
+            }
+        }
+        return hits;
+    }
+
+    /** 定位结果 + "这是不是真定位到的"（false = 退化到猜测）。 */
+    private record AnchorMatch(Anchor anchor, boolean located) {
     }
 
     /** 同一段文字被拆成两条批注时只保留第一条，避免右侧批注栏出现重复卡片。 */

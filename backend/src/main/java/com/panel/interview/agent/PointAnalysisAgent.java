@@ -9,6 +9,8 @@ import com.panel.ai.domain.ContextSegment;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.ResourceAccessException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -205,6 +207,20 @@ public class PointAnalysisAgent {
      */
     private static boolean isTransient(Throwable ex) {
         for (Throwable current = ex; current != null; current = current.getCause()) {
+            // 优先看 HTTP 状态码：文案会变、状态码不会。
+            if (current instanceof HttpStatusCodeException status) {
+                int code = status.getStatusCode().value();
+                if (code == 429 || code == 502 || code == 503 || code == 504) {
+                    return true;
+                }
+                if (code >= 400 && code < 500) {
+                    // 其余 4xx（参数/额度/模型名）重试多少次都一样
+                    return false;
+                }
+            }
+            if (current instanceof ResourceAccessException) {
+                return true;
+            }
             String message = current.getMessage();
             if (message == null) {
                 continue;

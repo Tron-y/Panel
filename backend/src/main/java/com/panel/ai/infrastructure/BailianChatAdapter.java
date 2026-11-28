@@ -293,8 +293,9 @@ public class BailianChatAdapter implements ChatModelGateway {
     }
 
     private static BusinessException providerUnavailable(Throwable failure) {
+        // 保留 cause：调用方要据此区分"限流可以等"和"内容不可用"，只靠文案判断不可靠
         return new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE,
-                BailianFailureMessages.dependencyUnavailableMessage(failure));
+                BailianFailureMessages.dependencyUnavailableMessage(failure), failure);
     }
 
     static String quickSystemPrompt() {
