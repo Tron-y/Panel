@@ -1,61 +1,43 @@
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import {
-  ArrowRight,
-  AtSign,
-  Building2,
-  CircleExclamationPoint,
-  Eye,
-  EyeOff,
-  Hash,
-  LoaderCircle,
-  Lock,
-  ShieldCheck,
-  User
-} from 'lucide-react'
+import { ArrowUpRight, CircleExclamationPoint, LoaderCircle, ShieldCheck, TriangleExclamationPoint } from 'lucide-react'
 import { authApi } from '@/api/auth'
 import { ApiError, setToken } from '@/api/client'
 import { AuthFrame } from '@/components/AuthFrame'
 
-/** 工作区标识：小写字母 / 数字 / 连字符，首尾不能是连字符。 */
-const CODE_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** 账号：字母/数字/下划线/连字符，3–32 位。 */
+const USERNAME_PATTERN = /^[A-Za-z0-9_-]{3,32}$/
 
-const inputClass =
-  'h-12 w-full rounded-2xl border border-slate-200 bg-white text-sm text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-slate-400 hover:border-slate-300 focus:border-primary-400 focus:ring-4 focus:ring-primary-100/80'
-const iconClass =
-  'pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-primary-500'
-const labelClass = 'mb-1.5 block text-[12px] font-medium text-slate-600'
+/** 由账号派生工作区标识：小写字母/数字/连字符，首尾必须是字母或数字。 */
+function deriveTenantCode(username: string): string {
+  const base = username.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  if (base.length >= 3) return base.slice(0, 64)
+  const suffix = Math.random().toString(36).slice(2, 8)
+  return `ws-${(base || 'user')}-${suffix}`.slice(0, 64)
+}
 
 export default function RegisterPage() {
   const navigate = useNavigate()
 
-  const [tenantName, setTenantName] = useState('')
-  const [tenantCode, setTenantCode] = useState('')
-  const [displayName, setDisplayName] = useState('')
-  const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [confirm, setConfirm] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [capsOn, setCapsOn] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const nameRef = useRef<HTMLInputElement>(null)
+  const usernameRef = useRef<HTMLInputElement>(null)
 
   function clearError() {
     if (error) setError(null)
   }
 
-  /** 前端只做「不填就提交不出去」的拦截，真正的规则以后端校验为准。 */
   function validate(): string | null {
-    if (!tenantName.trim()) return '给工作区起个名字'
-    if (!tenantCode.trim()) return '填写工作区标识'
-    if (!CODE_PATTERN.test(tenantCode.trim())) return '工作区标识只能用小写字母、数字和连字符'
-    if (!displayName.trim()) return '填写你的姓名'
-    if (!email.trim()) return '填写邮箱'
-    if (!EMAIL_PATTERN.test(email.trim())) return '邮箱格式看起来不对'
+    const name = username.trim()
+    if (!name) return '请输入账号'
+    if (!USERNAME_PATTERN.test(name)) return '账号用 3–32 位字母、数字、下划线或连字符'
+    if (!password) return '请输入密码'
     if (password.length < 8) return '密码至少 8 位'
     if (password.length > 72) return '密码不要超过 72 位'
-    if (password !== confirm) return '两次输入的密码不一致'
     return null
   }
 
@@ -69,21 +51,23 @@ export default function RegisterPage() {
     }
     setLoading(true)
     setError(null)
+    const name = username.trim()
     try {
+      // 注册只要账号密码：邮箱、工作区名等由前端按规则派生，用户不用填
       const result = await authApi.register({
-        tenantCode: tenantCode.trim(),
-        tenantName: tenantName.trim(),
-        email: email.trim(),
+        tenantCode: deriveTenantCode(name),
+        tenantName: `${name} 的工作区`.slice(0, 128),
+        email: `${name}@panel.local`,
         password,
-        displayName: displayName.trim()
+        displayName: name
       })
       setToken(result.accessToken)
       navigate('/', { replace: true })
     } catch (err) {
       if (err instanceof ApiError && err.code === 'CONFLICT') {
-        setError('这个邮箱或工作区标识已经被占用了，换一个再试')
+        setError('这个账号已经被占用了，换一个再试')
       } else if (err instanceof ApiError && err.code === 'VALIDATION_FAILED') {
-        setError('有几项没通过校验，检查一下邮箱和必填项')
+        setError('账号或密码不符合要求，密码至少 8 位')
       } else {
         setError(err instanceof Error ? err.message : '注册失败，稍后再试')
       }
@@ -93,146 +77,69 @@ export default function RegisterPage() {
   }
 
   return (
-    <AuthFrame formWidth="wide">
-      <h1 className="sr-only">注册 Panel 工作区</h1>
-
-      <div className="mb-5">
-        <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-slate-900">创建你的工作区</h2>
-        <p className="mt-1 text-[12.5px] leading-relaxed text-slate-500">
-          注册后你就是这个工作区的管理员，简历、面试记录与知识库彼此隔离，别人看不到。
-        </p>
+    <AuthFrame theme="fold">
+      <div className="auth-login-heading fold-intro">
+        <div className="auth-login-eyebrow">加入 Panel</div>
+        <h1>开一个账号，<br />开始练习。</h1>
       </div>
 
-      <form onSubmit={submit} className="space-y-3.5" noValidate>
-        <label className="group block">
-          <span className={labelClass}>工作区名称</span>
+      <form onSubmit={submit} className="auth-login-form" noValidate>
+        <label className="group block fold-field">
+          <span className="auth-login-label">账号</span>
           <div className="relative">
-            <Building2 className={iconClass} />
             <input
-              value={tenantName}
+              ref={usernameRef}
+              value={username}
               onChange={event => {
-                setTenantName(event.target.value)
+                setUsername(event.target.value)
                 clearError()
               }}
-              className={`${inputClass} pl-10 pr-3`}
-              placeholder="例如：我的团队 / 个人求职"
-              maxLength={128}
-              aria-label="工作区名称"
+              className="auth-login-input"
+              autoComplete="username"
+              placeholder="3–32 位字母、数字、下划线"
+              aria-label="账号"
               autoFocus
             />
           </div>
         </label>
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="group block">
-            <span className={labelClass}>工作区标识</span>
-            <div className="relative">
-              <Hash className={iconClass} />
-              <input
-                value={tenantCode}
-                onChange={event => {
-                  setTenantCode(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))
-                  clearError()
-                }}
-                className={`${inputClass} pl-10 pr-3`}
-                placeholder="myteam"
-                maxLength={64}
-                aria-label="工作区标识"
-              />
-            </div>
-          </label>
-
-          <label className="group block">
-            <span className={labelClass}>你的姓名</span>
-            <div className="relative">
-              <User className={iconClass} />
-              <input
-                ref={nameRef}
-                value={displayName}
-                onChange={event => {
-                  setDisplayName(event.target.value)
-                  clearError()
-                }}
-                className={`${inputClass} pl-10 pr-3`}
-                placeholder="张三"
-                maxLength={128}
-                aria-label="你的姓名"
-              />
-            </div>
-          </label>
-        </div>
-
-        <label className="group block">
-          <span className={labelClass}>邮箱</span>
-          <div className="relative">
-            <AtSign className={iconClass} />
+        <label className="group block fold-field fold-password-field">
+          <span className="auth-login-label flex items-center justify-between">
+            密码
+            {capsOn && (
+              <span className="auth-login-caps-lock inline-flex items-center gap-1 text-[11px] font-normal text-amber-600">
+                <TriangleExclamationPoint className="h-3 w-3" />
+                大写锁定已开启
+              </span>
+            )}
+          </span>
+          <div className="relative fold-password-wrap">
             <input
-              type="email"
-              value={email}
+              type={showPassword ? 'text' : 'password'}
+              value={password}
               onChange={event => {
-                setEmail(event.target.value)
+                setPassword(event.target.value)
                 clearError()
               }}
-              className={`${inputClass} pl-10 pr-3`}
-              placeholder="you@example.com"
-              autoComplete="email"
-              maxLength={320}
-              aria-label="邮箱"
+              onKeyUp={event => setCapsOn(event.getModifierState?.('CapsLock') ?? false)}
+              onBlur={() => setCapsOn(false)}
+              className="auth-login-input pr-11"
+              autoComplete="new-password"
+              placeholder="至少 8 位"
+              aria-label="密码"
+              aria-invalid={Boolean(error)}
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword(value => !value)}
+              aria-label={showPassword ? '隐藏密码' : '显示密码'}
+              aria-pressed={showPassword}
+              className="auth-fold-password-toggle absolute right-0 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center text-slate-500"
+            >
+              {showPassword ? '隐藏' : '显示'}
+            </button>
           </div>
-          <span className="mt-1 block text-[11px] text-slate-400">登录名就是邮箱 @ 前面那一段</span>
         </label>
-
-        <div className="grid grid-cols-2 gap-3">
-          <label className="group block">
-            <span className={labelClass}>密码</span>
-            <div className="relative">
-              <Lock className={iconClass} />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={event => {
-                  setPassword(event.target.value)
-                  clearError()
-                }}
-                className={`${inputClass} pl-10 pr-10`}
-                placeholder="至少 8 位"
-                autoComplete="new-password"
-                maxLength={72}
-                aria-label="密码"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(value => !value)}
-                aria-label={showPassword ? '隐藏密码' : '显示密码'}
-                aria-pressed={showPassword}
-                className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </label>
-
-          <label className="group block">
-            <span className={labelClass}>确认密码</span>
-            <div className="relative">
-              <Lock className={iconClass} />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={confirm}
-                onChange={event => {
-                  setConfirm(event.target.value)
-                  clearError()
-                }}
-                className={`${inputClass} pl-10 pr-3`}
-                placeholder="再输一次"
-                autoComplete="new-password"
-                maxLength={72}
-                aria-label="确认密码"
-              />
-            </div>
-          </label>
-        </div>
 
         {error && (
           <div
@@ -245,12 +152,7 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="group relative flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-primary-600 via-primary-500 to-violet-500 text-sm font-semibold text-white shadow-[0_14px_32px_-14px_rgba(79,70,229,0.8)] transition-all duration-200 hover:shadow-[0_20px_42px_-16px_rgba(79,70,229,0.9)] hover:brightness-[1.04] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70 disabled:shadow-none"
-        >
-          <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full" />
+        <button type="submit" disabled={loading} className="auth-login-submit group fold-submit">
           {loading ? (
             <>
               <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -258,26 +160,24 @@ export default function RegisterPage() {
             </>
           ) : (
             <>
-              创建工作区
-              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+              创建账号
+              <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
             </>
           )}
         </button>
       </form>
 
-      <div className="mt-5 flex items-center justify-center gap-1 text-[12px] text-slate-500">
-        <span>已经有账号了？</span>
-        <Link
-          to="/login"
-          className="font-medium text-primary-600 underline-offset-4 transition-colors hover:text-primary-700 hover:underline"
-        >
-          去登录
+      <div className="auth-login-register">
+        <span>已经有账号？</span>
+        <Link to="/login">
+          去登录<ArrowUpRight className="h-3 w-3" aria-hidden="true" />
         </Link>
       </div>
 
-      <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+      <div className="auth-login-divider" aria-hidden="true" />
+      <div className="auth-login-assurance">
         <ShieldCheck className="h-3.5 w-3.5" />
-        每个工作区独立隔离，简历与面试记录互不可见
+        账号即登录名，注册后立即进入工作台
       </div>
     </AuthFrame>
   )
